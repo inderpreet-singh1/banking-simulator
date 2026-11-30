@@ -1,0 +1,16 @@
+Banking Simulator 2.0.6
+========================
+
+Runnable application:
+  java -jar target\banking-simulator-2.0.6-all.jar
+
+Web interface:
+  java -jar target\banking-simulator-2.0.6-all.jar --web
+  Open http://127.0.0.1:8080
+
+Build from source:
+  .\mvnw.cmd clean verify
+
+This is an educational banking simulator. It does not move real money.
+See README.md, docs\TEST_RESULTS_2.0.6.md, docs\KNOWN_LIMITATIONS_2.0.6.md,
+and docs\DISCREPANCY_REPORT_2.0.6.md.

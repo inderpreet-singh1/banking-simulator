@@ -1,0 +1,12 @@
+Concurrent load: 210 operations across 8 worker threads (including opposite-direction transfers)
+Before: account 1000000000 = 10000.00, account 1000000001 = 10000.00, total = 20000.00
+After:  account 1000000000 = 10750.00, account 1000000001 = 10210.00, total = 20960.00
+Transactions succeeded: 210/210; total changed only by deposits minus withdrawals: 960.00
+Measured workload: 210 transactions in 0.470 seconds (446.84 tx/s wall-clock, 8 workers)
+Sample atomic pre/post-transaction balance transitions:
+  [TRANSFER] amount=5.00 | SRC:10755.00->10750.00,DST:10209.00->10214.00
+  [TRANSFER] amount=5.00 | SRC:10760.00->10755.00,DST:10222.00->10227.00
+  [TRANSFER] amount=5.00 | SRC:10765.00->10760.00,DST:10229.00->10234.00
+Overdraw race: 10 withdrawals succeeded, 20 were rejected; final balance = 0.00
+Ledger reconciliation passed: debits = 21690.00, credits = 21690.00
+Balance checks passed; all transfers committed both account updates together.

@@ -1,0 +1,17 @@
+Banking Simulator 2.0.6 — verification summary
+Date: 2026-11-22
+
+.\mvnw.cmd clean verify
+BUILD SUCCESS; 70 passed, 0 failures, 0 errors, 0 skipped.
+Executable artifact: target\banking-simulator-2.0.6-all.jar
+
+.\mvnw.cmd -Pbrowser-e2e verify
+BUILD SUCCESS; 70 unit tests plus BrowserE2EIT 1 passed, 0 failures/errors/skips.
+
+.\mvnw.cmd -Pdesktop-e2e verify
+BUILD SUCCESS; 70 unit tests plus BankingDesktopUiIT 1 passed, 0 failures/errors/skips.
+
+java -jar target\banking-simulator-2.0.6-all.jar --demo
+Exit 0; exact final output captured in concurrent-demo-output.txt.
+
+JaCoCo clean run: 50.95% instructions, 41.14% branches, 56.48% lines, 60.93% methods, 88.43% classes. Browser/desktop profiles repeat unit tests and each cover one representative interface path. Shade warnings occurred; JAR launched. No dependency scan or penetration test was run.
