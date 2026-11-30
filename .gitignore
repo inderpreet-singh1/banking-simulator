@@ -4,3 +4,7 @@
 /.idea/
 *.iml
 /docs/coverage-report/
+target/
+.idea/
+*.iml
+*.log
