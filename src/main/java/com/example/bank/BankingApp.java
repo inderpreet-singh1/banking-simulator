@@ -1,5 +1,7 @@
 package com.example.bank;
 // GitHub commit demonstration - Inderpreet Singh
+
+// GitHub commit demonstration - Inderpreet Singh
 import com.example.bank.db.Database;
 import com.example.bank.exception.BankException;
 import com.example.bank.model.*;
