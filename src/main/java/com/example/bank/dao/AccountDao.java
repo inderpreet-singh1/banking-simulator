@@ -8,12 +8,16 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public final class AccountDao implements AccountRepository {
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final long MIN_ACCOUNT_NO = 100_000_000_000L;
+    private static final long ACCOUNT_NO_SPAN = 900_000_000_000L;
 
     /**
      * Generates a cryptographically secure, unique 12-digit account number (100000000000 - 999999999999)
@@ -21,8 +25,7 @@ public final class AccountDao implements AccountRepository {
      */
     public static long generateUniqueAccountNumber(Connection connection) throws SQLException {
         for (int attempt = 0; attempt < 100; attempt++) {
-            // Uniform 12-digit range: 100_000_000_000L to 999_999_999_999L
-            long candidate = 100_000_000_000L + (Math.abs(RANDOM.nextLong()) % 900_000_000_000L);
+            long candidate = MIN_ACCOUNT_NO + RANDOM.nextLong(ACCOUNT_NO_SPAN);
             try (PreparedStatement check = connection.prepareStatement("SELECT 1 FROM bank_account WHERE account_no=?")) {
                 check.setLong(1, candidate);
                 try (ResultSet rs = check.executeQuery()) {
@@ -37,17 +40,40 @@ public final class AccountDao implements AccountRepository {
 
     @Override public long insert(Connection connection, String owner, AccountType type, BigDecimal balance) throws SQLException {
         String cid = new UserDao().customerId(connection, owner);
-        long accountNo = generateUniqueAccountNumber(connection);
-        try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO bank_account(account_no,owner_username,account_type,balance,customer_id) VALUES(?,?,?,?,?)")) {
-            statement.setLong(1, accountNo);
-            statement.setString(2, owner);
-            statement.setString(3, type.name());
-            statement.setBigDecimal(4, balance);
-            statement.setString(5, cid);
-            statement.executeUpdate();
-            return accountNo;
+        boolean autoCommit = connection.getAutoCommit();
+        for (int attempt = 0; attempt < 25; attempt++) {
+            long accountNo = generateUniqueAccountNumber(connection);
+            Savepoint sp = autoCommit ? null : connection.setSavepoint("acct_insert_" + attempt);
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "INSERT INTO bank_account(account_no,owner_username,account_type,balance,customer_id) VALUES(?,?,?,?,?)")) {
+                statement.setLong(1, accountNo);
+                statement.setString(2, owner);
+                statement.setString(3, type.name());
+                statement.setBigDecimal(4, balance);
+                statement.setString(5, cid);
+                statement.executeUpdate();
+                if (sp != null) connection.releaseSavepoint(sp);
+                return accountNo;
+            } catch (SQLException e) {
+                if (sp != null) connection.rollback(sp);
+                if (!isUniqueViolation(e) || isOwnerTypeConflict(e)) {
+                    throw e;
+                }
+            }
         }
+        throw new SQLException("Failed to insert unique 12-digit account number after concurrent collision retries.");
+    }
+
+    private static boolean isUniqueViolation(SQLException error) {
+        for (SQLException cur = error; cur != null; cur = cur.getNextException()) {
+            if ("23505".equals(cur.getSQLState())) return true;
+        }
+        return false;
+    }
+
+    private static boolean isOwnerTypeConflict(SQLException error) {
+        String msg = error.getMessage();
+        return msg != null && msg.toUpperCase(Locale.ROOT).contains("UQ_BANK_ACCOUNT_OWNER_TYPE");
     }
 
     @Override public BankAccount find(Connection connection, long number, boolean lock) throws SQLException {

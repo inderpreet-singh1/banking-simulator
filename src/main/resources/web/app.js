@@ -1,3 +1,4 @@
+(() => {
 "use strict";
 
 /* ==========================================================================
@@ -149,7 +150,7 @@ if (confirmation) {
   const message = confirmation.querySelector("#confirm-message");
   const accept = confirmation.querySelector("[data-confirm-accept]");
   let pendingForm = null;
-  document.querySelectorAll("form[data-confirm-transfer], form[data-confirm-reversal], form[data-confirm-deposit], form[data-confirm-withdraw]").forEach((form) => {
+  document.querySelectorAll("form[data-confirm-transfer], form[data-confirm-reversal], form[data-confirm-deposit], form[data-confirm-withdraw], form[data-confirm-close]").forEach((form) => {
     form.addEventListener("submit", (event) => {
       if (form.dataset.confirmed === "true") {
         delete form.dataset.confirmed;
@@ -166,6 +167,9 @@ if (confirmation) {
       } else if (form.matches("[data-confirm-withdraw]")) {
         confirmation.querySelector("#confirm-title").textContent = "Confirm Withdrawal";
         message.textContent = `Withdraw ₹${form.elements.amount.value} from account ${form.elements.account.value}?`;
+      } else if (form.matches("[data-confirm-close]")) {
+        confirmation.querySelector("#confirm-title").textContent = "Confirm Account Closure";
+        message.textContent = `Permanently close account ${form.dataset.account || form.elements.account.value}? This action cannot be undone.`;
       } else {
         confirmation.querySelector("#confirm-title").textContent = "Confirm Transaction Reversal";
         message.textContent = `Reverse successful transaction ${form.elements.transactionId.value.trim()}? This creates a permanent audit record and cannot be undone.`;
@@ -324,7 +328,11 @@ if (chart && range) {
       const label = document.createElement("span");
       label.textContent = `${item.type} · ${item.status} (${item.count})`;
       const balance = document.createElement("strong");
-      balance.textContent = "₹" + item.balance;
+      balance.className = "sensitive-amt";
+      balance.dataset.raw = "₹" + item.balance;
+      let hideAnalytics = false;
+      try { hideAnalytics = localStorage.getItem("banking-hide-balances") === "true"; } catch (_) {}
+      balance.textContent = hideAnalytics ? "₹••••••" : balance.dataset.raw;
       tile.append(label, balance);
       accounts.append(tile);
     }
@@ -572,6 +580,10 @@ const applyBalanceVisibility = (hidden) => {
     txtSpan.textContent = hidden ? "Show balances" : "Hide balances";
     eyeToggle.setAttribute("aria-pressed", String(hidden));
     eyeToggle.setAttribute("title", hidden ? "Show balances" : "Hide balances");
+    const openIcon = eyeToggle.querySelector(".eye-open");
+    const closedIcon = eyeToggle.querySelector(".eye-closed");
+    if (openIcon) openIcon.style.display = hidden ? "none" : "";
+    if (closedIcon) closedIcon.style.display = hidden ? "" : "none";
   }
 };
 let balancesHidden = false;
@@ -654,3 +666,311 @@ if (calcEmiBtn) {
     out.style.color = "var(--success)";
   });
 }
+
+// --- 14. Top-Left Public Navbar Dropdowns & Mobile Navigation Drawer ---
+const authTopbar = document.querySelector(".auth-topbar");
+if (authTopbar && !authTopbar.dataset.navInit) {
+  authTopbar.dataset.navInit = "true";
+  const dropdownItems = Array.from(authTopbar.querySelectorAll(".auth-nav-item[data-nav-dropdown]"));
+
+  const closeAllDropdowns = (restoreFocusFor) => {
+    dropdownItems.forEach((item) => {
+      const wasOpen = item.classList.contains("is-open");
+      item.classList.remove("is-open");
+      const trigger = item.querySelector(".nav-dropdown-trigger");
+      const menu = item.querySelector(".nav-dropdown-menu");
+      if (trigger) trigger.setAttribute("aria-expanded", "false");
+      if (menu) menu.setAttribute("aria-hidden", "true");
+      if (wasOpen && restoreFocusFor && trigger) trigger.focus();
+    });
+  };
+
+  dropdownItems.forEach((item) => {
+    const trigger = item.querySelector(".nav-dropdown-trigger");
+    const menu = item.querySelector(".nav-dropdown-menu");
+    if (!trigger || !menu) return;
+
+    const setOpen = (open) => {
+      item.classList.toggle("is-open", open);
+      menu.setAttribute("aria-hidden", String(!open));
+    };
+
+    item.addEventListener("mouseenter", () => {
+      closeAllDropdowns(false);
+      setOpen(true);
+    });
+    item.addEventListener("mouseleave", () => setOpen(false));
+    item.addEventListener("focusin", () => {
+      closeAllDropdowns(false);
+      setOpen(true);
+    });
+    item.addEventListener("focusout", (event) => {
+      if (!item.contains(event.relatedTarget)) setOpen(false);
+    });
+
+    menu.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", () => closeAllDropdowns(false));
+    });
+  });
+
+  // Mobile drawer & accordion groups
+  const mobileBtn = authTopbar.querySelector("#auth-mobile-menu-btn");
+  const mobileDrawer = authTopbar.querySelector("#auth-mobile-drawer");
+  const closeMobileDrawer = () => {
+    if (!mobileDrawer) return;
+    mobileDrawer.classList.remove("is-open");
+    mobileDrawer.setAttribute("aria-hidden", "true");
+    if (mobileBtn) mobileBtn.setAttribute("aria-expanded", "false");
+  };
+
+  if (mobileBtn && mobileDrawer) {
+    mobileBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const willOpen = !mobileDrawer.classList.contains("is-open");
+      mobileDrawer.classList.toggle("is-open", willOpen);
+      mobileDrawer.setAttribute("aria-hidden", String(!willOpen));
+      mobileBtn.setAttribute("aria-expanded", String(willOpen));
+    });
+
+    mobileDrawer.querySelectorAll(".auth-mobile-group").forEach((group) => {
+      const btn = group.querySelector(".auth-mobile-trigger");
+      const panel = group.querySelector(".auth-mobile-panel");
+      if (!btn || !panel) return;
+      btn.addEventListener("click", () => {
+        const willOpen = !group.classList.contains("is-open");
+        group.classList.toggle("is-open", willOpen);
+        btn.setAttribute("aria-expanded", String(willOpen));
+        panel.setAttribute("aria-hidden", String(!willOpen));
+      });
+    });
+
+    mobileDrawer.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", closeMobileDrawer);
+    });
+  }
+
+  document.addEventListener("click", (event) => {
+    if (!authTopbar.contains(event.target)) {
+      closeAllDropdowns(false);
+      closeMobileDrawer();
+    } else if (!event.target.closest(".auth-nav-item")) {
+      closeAllDropdowns(false);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeAllDropdowns(true);
+      closeMobileDrawer();
+    }
+  });
+}
+
+// --- 15. Interactive FD Maturity Preview Calculator (/wealth) ---
+const calcFdBtn = document.querySelector("#calc-fd-btn");
+if (calcFdBtn) {
+  calcFdBtn.addEventListener("click", () => {
+    const p = Number(document.querySelector("#fd-calc-p")?.value);
+    const annual = Number(document.querySelector("#fd-calc-r")?.value);
+    const months = Number(document.querySelector("#fd-calc-m")?.value);
+    const out = document.querySelector("#fd-calc-result");
+    if (!out) return;
+    if (!(p >= 1000 && annual > 0 && months >= 6)) {
+      out.textContent = "Enter a valid deposit (≥ ₹1,000), rate (> 0%), and tenure.";
+      out.style.color = "var(--error)";
+      return;
+    }
+    const quarters = Math.max(1, Math.floor((months * 4) / 12));
+    const maturity = p * Math.pow(1 + annual / 400, quarters);
+    const interest = maturity - p;
+    out.textContent = `Est. Maturity: ₹${maturity.toFixed(2)} · Interest Earned: ₹${interest.toFixed(2)}`;
+    out.style.color = "var(--success)";
+  });
+}
+
+// --- 16. Open Account Live Rules & Confirmation Summary ---
+const openAcctForm = document.querySelector("#open-account-form");
+if (openAcctForm) {
+  const typeSelect = openAcctForm.querySelector("#open-acct-type");
+  const openingInput = openAcctForm.querySelector("#open-acct-opening");
+  const minHint = openAcctForm.querySelector("#open-acct-min-hint");
+  const sumType = openAcctForm.querySelector("#sum-acct-type");
+  const sumMin = openAcctForm.querySelector("#sum-acct-min");
+  const sumDep = openAcctForm.querySelector("#sum-acct-dep");
+
+  const syncOpenAccountSummary = (typeChanged) => {
+    if (!typeSelect || !openingInput) return;
+    const isSavings = typeSelect.value === "SAVINGS";
+    if (typeChanged) {
+      const currentVal = openingInput.value.trim();
+      if (isSavings && (currentVal === "" || Number(currentVal) < 500)) {
+        openingInput.value = "500.00";
+      } else if (!isSavings && currentVal === "500.00") {
+        openingInput.value = "0.00";
+      }
+    }
+    openingInput.min = isSavings ? "500.00" : "0";
+    const typeHint = openAcctForm.querySelector("#open-acct-type-hint");
+    if (typeHint && typeSelect.options.length > 1) {
+      typeHint.textContent = isSavings
+        ? "Personal interest-bearing account"
+        : "Operational zero-balance account";
+    }
+    if (minHint) {
+      minHint.textContent = isSavings
+        ? "Minimum opening deposit: ₹500.00"
+        : "Minimum opening deposit: ₹0.00 (Zero Min)";
+    }
+    if (sumType) sumType.textContent = isSavings ? "Savings Account" : "Current Account";
+    if (sumMin) sumMin.textContent = isSavings ? "₹500.00" : "₹0.00";
+    if (sumDep) {
+      const num = Number(openingInput.value);
+      sumDep.textContent = Number.isFinite(num) && num >= 0 ? `₹${num.toFixed(2)}` : "₹0.00";
+    }
+    const policyMinOpen = document.querySelector("#policy-min-open");
+    const policyMinOngoing = document.querySelector("#policy-min-ongoing");
+    const policyInterestTerm = document.querySelector("#policy-interest-term");
+    if (policyMinOpen) policyMinOpen.textContent = isSavings ? "₹500.00" : "₹0.00";
+    if (policyMinOngoing) policyMinOngoing.textContent = isSavings ? "₹500.00" : "₹0.00";
+    if (policyInterestTerm) {
+      policyInterestTerm.textContent = isSavings
+        ? "Earns 3.50% p.a. indicative interest on Savings balances"
+        : "Zero minimum balance requirement for flexible cashflow";
+    }
+  };
+
+  if (typeSelect) typeSelect.addEventListener("change", () => syncOpenAccountSummary(true));
+  if (openingInput) openingInput.addEventListener("input", () => syncOpenAccountSummary(false));
+
+  const resetBtn = openAcctForm.querySelector("#open-acct-reset-btn");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      const defType = openAcctForm.getAttribute("data-default-type") || "SAVINGS";
+      const defDep = openAcctForm.getAttribute("data-default-deposit") || "500.00";
+      if (typeSelect) {
+        const hasDefOpt = Array.from(typeSelect.options).some((opt) => opt.value === defType);
+        if (hasDefOpt) typeSelect.value = defType;
+      }
+      if (openingInput) openingInput.value = defDep;
+      openAcctForm.querySelectorAll('input[type="password"], input[name="owner"]').forEach((inp) => {
+        inp.value = "";
+      });
+      syncOpenAccountSummary(false);
+    });
+  }
+
+  const submitBtn = openAcctForm.querySelector("#open-acct-submit-btn");
+  openAcctForm.addEventListener("submit", () => {
+    if (submitBtn && openAcctForm.checkValidity()) {
+      const span = submitBtn.querySelector("span");
+      if (span) span.textContent = "Opening Account...";
+    }
+  });
+
+  syncOpenAccountSummary(false);
+}
+
+// --- 16b. My Accounts Quick Actions Target Switcher ---
+const qaPanel = document.querySelector("#accounts-quick-actions");
+if (qaPanel) {
+  const qaSelect = qaPanel.querySelector("#qa-account-select");
+  const btnStmt = qaPanel.querySelector("#qa-btn-statement");
+  const btnPdf = qaPanel.querySelector("#qa-btn-pdf");
+  const btnDep = qaPanel.querySelector("#qa-btn-deposit");
+  const btnWd = qaPanel.querySelector("#qa-btn-withdraw");
+  const acctCards = document.querySelectorAll("[data-acct-card]");
+
+  const applyQuickTarget = (acctNo, isActive) => {
+    if (!acctNo) return;
+    if (btnStmt) btnStmt.setAttribute("href", `/statement?account=${acctNo}`);
+    if (btnPdf) btnPdf.setAttribute("href", `/statement.pdf?account=${acctNo}`);
+    if (btnDep) {
+      btnDep.setAttribute("href", `/deposit?account=${acctNo}`);
+      btnDep.classList.toggle("is-disabled", !isActive);
+    }
+    if (btnWd) {
+      btnWd.setAttribute("href", `/withdraw?account=${acctNo}`);
+      btnWd.classList.toggle("is-disabled", !isActive);
+    }
+    acctCards.forEach((card) => {
+      card.classList.toggle("is-selected", card.getAttribute("data-acct-card") === String(acctNo));
+    });
+  };
+
+  if (qaSelect) {
+    qaSelect.addEventListener("change", () => {
+      const opt = qaSelect.options[qaSelect.selectedIndex];
+      const active = opt ? opt.getAttribute("data-active") === "1" : true;
+      applyQuickTarget(qaSelect.value, active);
+    });
+  }
+
+  acctCards.forEach((card) => {
+    card.addEventListener("click", (event) => {
+      if (event.target.closest("a, button, form, select, input")) return;
+      const acctNo = card.getAttribute("data-acct-card");
+      if (qaSelect) {
+        qaSelect.value = acctNo;
+        const opt = qaSelect.options[qaSelect.selectedIndex];
+        const active = opt ? opt.getAttribute("data-active") === "1" : true;
+        applyQuickTarget(acctNo, active);
+      }
+    });
+  });
+}
+
+// --- 17. My Profile Edit Toggle & Save Loading State ---
+const profileFormEl = document.querySelector("#profile-form");
+if (profileFormEl) {
+  const personalPanel = profileFormEl.querySelector("#profile-personal-panel");
+  const editToggle = profileFormEl.querySelector("#profile-edit-toggle");
+  const editStatus = profileFormEl.querySelector("#profile-edit-status");
+  const firstInput = profileFormEl.querySelector("#profile-displayName");
+  const saveBtn = profileFormEl.querySelector("#profile-save-btn");
+  const inlineInputs = profileFormEl.querySelectorAll(".profile-inline-input");
+
+  const setEditing = (active, focusField) => {
+    if (!personalPanel) return;
+    personalPanel.classList.toggle("is-editing", active);
+    if (editToggle) {
+      const labelSpan = editToggle.querySelector("span");
+      if (labelSpan) labelSpan.textContent = active ? "Editing Active" : "Edit Profile";
+      editToggle.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+    if (editStatus) {
+      editStatus.textContent = active
+        ? "Editing enabled — click Save Profile when finished"
+        : "Click fields or Edit Profile to update";
+    }
+    if (active && focusField && firstInput) {
+      firstInput.focus();
+      const len = firstInput.value.length;
+      firstInput.setSelectionRange(len, len);
+    }
+  };
+
+  if (editToggle) {
+    editToggle.addEventListener("click", (event) => {
+      event.preventDefault();
+      const next = !(personalPanel && personalPanel.classList.contains("is-editing"));
+      setEditing(next, next);
+    });
+  }
+
+  inlineInputs.forEach((input) => {
+    input.addEventListener("focus", () => {
+      if (personalPanel && !personalPanel.classList.contains("is-editing")) {
+        setEditing(true, false);
+      }
+    });
+  });
+
+  profileFormEl.addEventListener("submit", () => {
+    if (saveBtn) {
+      saveBtn.classList.add("is-saving");
+      const labelSpan = saveBtn.querySelector("span");
+      if (labelSpan) labelSpan.textContent = "Saving...";
+    }
+  });
+}
+})();

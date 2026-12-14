@@ -563,37 +563,191 @@ public final class ModulePages {
         UserProfile p = ctx.auth().profile(user);
         List<BankAccount> accounts = ctx.banking().accounts(user);
         CustomerKyc kyc = ctx.kyc().find(ctx.database(), user.username());
-        String cid = user.customerId() != null ? user.customerId() : (kyc != null && kyc.customerId() != null ? kyc.customerId() : "N/A");
-        String panDisplay = (kyc != null && kyc.hasForm60()) ? "Form 60 Declared" : (kyc != null && kyc.panNumber() != null ? CustomerKyc.maskPan(kyc.panNumber()) : "Not Provided");
-        String panStatus = kyc != null ? kyc.panStatus() : "UNVERIFIED";
-        String aadhaarDisplay = (kyc != null && kyc.aadhaarLast4() != null) ? "••••-••••-" + kyc.aadhaarLast4() : "Not Linked";
-        String mobileStatus = (kyc != null && kyc.mobileVerified()) ? "Verified ✓" : "Self-declared";
-        String ckycDisplay = (kyc != null && kyc.ckycId() != null) ? kyc.ckycId() : "Not Registered";
 
-        return "<section class=\"grid two\"><article class=\"panel\"><p class=\"eyebrow\">MY PROFILE</p><h2>Personal Information &amp; Preferences</h2>" +
-                "<form method=\"post\" action=\"/profile\" class=\"form-grid\">" + csrf(csrf) +
-                "<label>Customer ID<input type=\"text\" value=\"" + esc(cid) + "\" disabled style=\"font-weight:700;color:var(--brand-primary,#0052cc)\"></label>" +
-                "<label>Username<input type=\"text\" value=\"" + esc(p.username()) + "\" disabled></label>" +
-                "<label>Full Name / Display Name<input name=\"displayName\" type=\"text\" required maxlength=\"80\" value=\"" + esc(p.displayName()) + "\"></label>" +
-                "<label>Email Address<input name=\"email\" type=\"email\" maxlength=\"120\" value=\"" + esc(p.email()) + "\"></label>" +
-                "<label>Mobile Number<input name=\"mobile\" type=\"text\" maxlength=\"20\" value=\"" + esc(p.mobile()) + "\"></label>" +
-                "<label style=\"grid-column:1/-1\">Permanent Address<input name=\"address\" type=\"text\" maxlength=\"250\" value=\"" + esc(p.address()) + "\"></label>" +
-                "<label><input type=\"checkbox\" name=\"notifyTx\" value=\"true\"" + (p.notifyTransactions() ? " checked" : "") + " style=\"width:auto;height:auto\"> Transaction alerts</label>" +
-                "<label><input type=\"checkbox\" name=\"notifySec\" value=\"true\"" + (p.notifySecurity() ? " checked" : "") + " style=\"width:auto;height:auto\"> Security alerts</label>" +
-                "<label><input type=\"checkbox\" name=\"notifyUp\" value=\"true\"" + (p.notifyUpcoming() ? " checked" : "") + " style=\"width:auto;height:auto\"> Upcoming payment alerts</label>" +
-                "<div><button class=\"button\">Save Profile</button></div></form></article>" +
-                "<article class=\"panel\"><p class=\"eyebrow\">VERIFICATION &amp; ACCOUNTS</p><h2>KYC &amp; Portfolio Summary</h2>" +
-                "<div class=\"kyc-summary-card\" style=\"background:rgba(0,102,204,0.04);border:1px solid rgba(0,102,204,0.15);border-radius:12px;padding:16px;margin-bottom:16px\">" +
-                "<p style=\"margin:0 0 8px\"><strong>Customer ID:</strong> <span class=\"badge brand\">" + esc(cid) + "</span></p>" +
-                "<p style=\"margin:0 0 8px\"><strong>PAN / Identification:</strong> <code>" + esc(panDisplay) + "</code> <span class=\"badge " + ("SIMULATED_DEMO_VERIFIED".equals(panStatus) ? "success" : "neutral") + "\">" + esc(panStatus) + "</span></p>" +
-                "<p style=\"margin:0 0 8px\"><strong>Mobile Verification:</strong> <span class=\"badge " + (kyc != null && kyc.mobileVerified() ? "success" : "neutral") + "\">" + esc(mobileStatus) + "</span></p>" +
-                "<p style=\"margin:0 0 8px\"><strong>Aadhaar e-KYC:</strong> <code>" + esc(aadhaarDisplay) + "</code></p>" +
-                "<p style=\"margin:0\"><strong>CKYC Identifier:</strong> <code>" + esc(ckycDisplay) + "</code></p>" +
+        String cid = user.customerId();
+        if ((cid == null || cid.isBlank()) && kyc != null && kyc.customerId() != null && !kyc.customerId().isBlank()) {
+            cid = kyc.customerId();
+        }
+        if (cid == null || cid.isBlank()) {
+            try (var conn = ctx.database().connection()) {
+                cid = new com.example.bank.dao.UserDao().customerId(conn, user.username());
+            } catch (Exception ignore) { }
+        }
+        String cidDisplay = (cid != null && !cid.isBlank()) ? cid : "Not Assigned";
+
+        String displayName = (p.displayName() != null && !p.displayName().isBlank()) ? p.displayName() : p.username();
+        String fullName = (kyc != null && kyc.fullName() != null && !kyc.fullName().isBlank()) ? kyc.fullName() : displayName;
+        String avatarInitials = WebUi.initials(displayName);
+
+        long activeAccounts = accounts.stream().filter(a -> a.status() == AccountStatus.ACTIVE).count();
+        long savingsCount = accounts.stream().filter(a -> a.type() == AccountType.SAVINGS && a.status() == AccountStatus.ACTIVE).count();
+        long currentCount = accounts.stream().filter(a -> a.type() == AccountType.CURRENT && a.status() == AccountStatus.ACTIVE).count();
+        boolean isCustomer = user.role() == Role.CUSTOMER;
+        boolean hasPin = !isCustomer || ctx.pins().hasPin(user);
+
+        String accountStatusLabel;
+        String accountStatusBadge;
+        if (!isCustomer) {
+            accountStatusLabel = user.role().name();
+            accountStatusBadge = "neutral";
+        } else if (activeAccounts > 0) {
+            accountStatusLabel = "Active Customer";
+            accountStatusBadge = "success";
+        } else if (accounts.isEmpty()) {
+            accountStatusLabel = "No Accounts Yet";
+            accountStatusBadge = "neutral";
+        } else {
+            accountStatusLabel = "Account Restricted";
+            accountStatusBadge = "amber";
+        }
+
+        String panDisplay = (kyc != null && kyc.hasForm60()) ? "Form 60 Declared"
+                : (kyc != null && kyc.panNumber() != null && !kyc.panNumber().isBlank()) ? CustomerKyc.maskPan(kyc.panNumber())
+                : "Not Provided";
+        boolean kycVerified = kyc != null && "VERIFIED".equalsIgnoreCase(kyc.kycStatus());
+        boolean kycPending = kyc != null && "PENDING".equalsIgnoreCase(kyc.kycStatus());
+        String kycBadgeText = kycVerified ? "KYC Verified ✓" : kycPending ? "KYC Pending" : "Not Verified";
+        String kycBadgeCls = kycVerified ? "success" : kycPending ? "amber" : "neutral";
+
+        boolean aadhaarLinked = kyc != null && (("SIMULATED_EKYC_LINKED".equalsIgnoreCase(kyc.aadhaarStatus()))
+                || (kyc.aadhaarLast4() != null && !kyc.aadhaarLast4().isBlank()));
+        String aadhaarText = aadhaarLinked ? "Linked (" + CustomerKyc.maskAadhaar(kyc.aadhaarLast4()) + ")" : "Not Linked";
+
+        boolean ckycRegistered = kyc != null && kyc.ckycId() != null && !kyc.ckycId().isBlank();
+        String ckycText = ckycRegistered ? "Registered (" + kyc.ckycId() + ")" : "Not Registered";
+
+        boolean mobileVerified = kyc != null && kyc.mobileVerified();
+        String mobileStatusText = mobileVerified ? "Verified" : (p.mobile() != null && !p.mobile().isBlank() ? "Self-declared" : "Not Provided");
+
+        String checkSvg = "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M22 11.08V12a10 10 0 1 1-5.93-9.14\"/><polyline points=\"22 4 12 14.01 9 11.01\"/></svg>";
+        String infoSvg = "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" y1=\"16\" x2=\"12\" y2=\"12\"/><line x1=\"12\" y1=\"8\" x2=\"12.01\" y2=\"8\"/></svg>";
+
+        String accountsSummary = isCustomer
+                ? activeAccounts + " / 2 Allowed"
+                : accounts.size() + " Managed Account(s)";
+        String accountsSubSummary = isCustomer
+                ? "(" + savingsCount + " Savings, " + currentCount + " Current)"
+                : "Administrator workspace access";
+
+        return "<section class=\"profile-workspace\">" +
+                "<form method=\"post\" action=\"/profile\" id=\"profile-form\" class=\"profile-col-left\">" + csrf(csrf) +
+                "<article class=\"panel profile-personal-panel\" id=\"profile-personal-panel\">" +
+                "<div class=\"profile-card-head\">" +
+                "<div class=\"profile-card-title-group\">" +
+                "<div class=\"profile-title-icon\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg></div>" +
+                "<div><h2>My Profile</h2><p class=\"profile-subtitle\">Personal Information &amp; Preferences</p></div>" +
                 "</div>" +
-                "<p>Active Bank Accounts: <strong>" + accounts.size() + " / 2 Allowed</strong> (1 Savings + 1 Current)</p>" +
-                "<p class=\"muted\">Profile last updated: " + fmtTime(p.updatedAt()) + "</p>" +
-                "<div class=\"inline-actions\"><a class=\"button secondary\" href=\"/safety-centre\">Manage Password &amp; PIN →</a>" +
-                "<a class=\"button secondary\" href=\"/accounts\">View Accounts →</a></div></article></section>";
+                "<a href=\"#profile-displayName\" role=\"button\" class=\"button secondary btn-sm profile-edit-trigger\" id=\"profile-edit-toggle\">" +
+                "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 20h9\"/><path d=\"M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z\"/></svg>" +
+                "<span>Edit Profile</span></a>" +
+                "</div>" +
+
+                "<div class=\"profile-identity-banner\">" +
+                "<div class=\"profile-avatar-lg\" aria-hidden=\"true\">" + esc(avatarInitials) + "</div>" +
+                "<div class=\"profile-identity-meta\">" +
+                "<div class=\"profile-name-row\"><h3>" + esc(displayName) + "</h3><span class=\"badge " + accountStatusBadge + "\">" + esc(accountStatusLabel) + "</span></div>" +
+                "<p class=\"profile-cid-line\">Customer ID: <strong class=\"mono\">" + esc(cidDisplay) + "</strong> <span class=\"muted\">· @" + esc(p.username()) + "</span></p>" +
+                "</div>" +
+                "</div>" +
+
+                "<div class=\"profile-section-label\">" +
+                "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M23 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/></svg>" +
+                "<span>Personal Information</span>" +
+                "<small class=\"profile-edit-status\" id=\"profile-edit-status\">Click fields or Edit Profile to update</small>" +
+                "</div>" +
+
+                "<div class=\"profile-info-rows\">" +
+                "<div class=\"profile-info-row\"><span class=\"profile-row-label\">Full Name</span><span class=\"profile-row-static\">" + esc(fullName) + "</span></div>" +
+                "<label class=\"profile-info-row\" for=\"profile-displayName\"><span class=\"profile-row-label\">Display Name</span>" +
+                "<input id=\"profile-displayName\" class=\"profile-inline-input\" name=\"displayName\" type=\"text\" required maxlength=\"80\" value=\"" + esc(displayName) + "\" placeholder=\"Enter display name\"></label>" +
+                "<label class=\"profile-info-row\" for=\"profile-email\"><span class=\"profile-row-label\">Email Address</span>" +
+                "<input id=\"profile-email\" class=\"profile-inline-input\" name=\"email\" type=\"email\" maxlength=\"120\" value=\"" + esc(p.email()) + "\" placeholder=\"Not provided\"></label>" +
+                "<label class=\"profile-info-row\" for=\"profile-mobile\"><span class=\"profile-row-label\">Mobile Number</span>" +
+                "<input id=\"profile-mobile\" class=\"profile-inline-input\" name=\"mobile\" type=\"text\" maxlength=\"20\" value=\"" + esc(p.mobile()) + "\" placeholder=\"Not provided\"></label>" +
+                "<label class=\"profile-info-row\" for=\"profile-address\"><span class=\"profile-row-label\">Permanent Address</span>" +
+                "<input id=\"profile-address\" class=\"profile-inline-input\" name=\"address\" type=\"text\" maxlength=\"250\" value=\"" + esc(p.address()) + "\" placeholder=\"Not provided\"></label>" +
+                "</div>" +
+                "</article>" +
+
+                "<article class=\"panel profile-alerts-panel\">" +
+                "<div class=\"profile-section-label\">" +
+                "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\"/><path d=\"M10.3 21a1.94 1.94 0 0 0 3.4 0\"/></svg>" +
+                "<span>Account Alerts &amp; Preferences</span>" +
+                "</div>" +
+                "<div class=\"profile-alerts-row\">" +
+                "<div class=\"profile-alerts-checks\">" +
+                "<label class=\"profile-check-item\"><input type=\"checkbox\" name=\"notifyTx\" value=\"true\"" + (p.notifyTransactions() ? " checked" : "") + "><span>Transaction alerts</span></label>" +
+                "<label class=\"profile-check-item\"><input type=\"checkbox\" name=\"notifySec\" value=\"true\"" + (p.notifySecurity() ? " checked" : "") + "><span>Security alerts</span></label>" +
+                "<label class=\"profile-check-item\"><input type=\"checkbox\" name=\"notifyUp\" value=\"true\"" + (p.notifyUpcoming() ? " checked" : "") + "><span>Upcoming payment alerts</span></label>" +
+                "</div>" +
+                "<button type=\"submit\" class=\"button profile-save-btn\" id=\"profile-save-btn\">" +
+                "<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z\"/><polyline points=\"17 21 17 13 7 13 7 21\"/><polyline points=\"7 3 7 8 15 8\"/></svg>" +
+                "<span>Save Profile</span></button>" +
+                "</div>" +
+                "</article>" +
+                "</form>" +
+
+                "<div class=\"profile-col-right\">" +
+                "<article class=\"panel profile-kyc-panel\">" +
+                "<div class=\"profile-card-head\">" +
+                "<div class=\"profile-card-title-group\">" +
+                "<div class=\"profile-title-icon\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z\"/><path d=\"m9 12 2 2 4-4\"/></svg></div>" +
+                "<h2>KYC &amp; Portfolio Summary</h2>" +
+                "</div>" +
+                "<span class=\"badge " + kycBadgeCls + " profile-kyc-badge\">" + esc(kycBadgeText) + "</span>" +
+                "</div>" +
+
+                "<div class=\"profile-kyc-banner\">" +
+                "<div class=\"profile-kyc-banner-item\">" +
+                "<span class=\"profile-kyc-banner-label\">Customer ID</span>" +
+                "<strong class=\"profile-kyc-banner-val mono\">" + esc(cidDisplay) + "</strong>" +
+                "</div>" +
+                "<div class=\"profile-kyc-banner-divider\" aria-hidden=\"true\"></div>" +
+                "<div class=\"profile-kyc-banner-item\">" +
+                "<span class=\"profile-kyc-banner-label\">PAN / Identification</span>" +
+                "<strong class=\"profile-kyc-banner-val mono\">" + esc(panDisplay) + "</strong>" +
+                "</div>" +
+                "</div>" +
+
+                "<div class=\"profile-kyc-checklist\">" +
+                "<div class=\"profile-kyc-check-row\"><span class=\"kyc-check-icon " + (aadhaarLinked ? "verified" : "unverified") + "\">" + (aadhaarLinked ? checkSvg : infoSvg) + "</span>" +
+                "<span>Aadhaar e-KYC: <strong class=\"" + (aadhaarLinked ? "kyc-val-verified" : "muted") + "\">" + esc(aadhaarText) + "</strong></span></div>" +
+                "<div class=\"profile-kyc-check-row\"><span class=\"kyc-check-icon " + (ckycRegistered ? "verified" : "unverified") + "\">" + (ckycRegistered ? checkSvg : infoSvg) + "</span>" +
+                "<span>CKYC Identifier: <strong class=\"" + (ckycRegistered ? "kyc-val-verified" : "muted") + "\">" + esc(ckycText) + "</strong></span></div>" +
+                "<div class=\"profile-kyc-check-row\"><span class=\"kyc-check-icon " + (mobileVerified ? "verified" : "unverified") + "\">" + (mobileVerified ? checkSvg : infoSvg) + "</span>" +
+                "<span>Mobile Verification: <strong class=\"" + (mobileVerified ? "kyc-val-verified" : "muted") + "\">" + esc(mobileStatusText) + "</strong></span></div>" +
+                "</div>" +
+
+                "<div class=\"profile-account-overview\">" +
+                "<div class=\"profile-section-label\">" +
+                "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line x1=\"3\" y1=\"22\" x2=\"21\" y2=\"22\"/><line x1=\"6\" y1=\"18\" x2=\"6\" y2=\"11\"/><line x1=\"10\" y1=\"18\" x2=\"10\" y2=\"11\"/><line x1=\"14\" y1=\"18\" x2=\"14\" y2=\"11\"/><line x1=\"18\" y1=\"18\" x2=\"18\" y2=\"11\"/><polygon points=\"12 2 20 7 4 7\"/></svg>" +
+                "<span>Account Overview</span>" +
+                "</div>" +
+                "<div class=\"profile-overview-meta\">" +
+                "<div class=\"profile-overview-line\">Active Bank Accounts: <strong>" + esc(accountsSummary) + "</strong> <span class=\"muted\">" + esc(accountsSubSummary) + "</span></div>" +
+                "<div class=\"profile-overview-line profile-updated-line\"><svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><polyline points=\"12 6 12 12 16 14\"/></svg>" +
+                "<span>Profile last updated: <strong>" + esc(fmtTime(p.updatedAt())) + "</strong></span></div>" +
+                "</div>" +
+                "<div class=\"profile-security-callout\">" +
+                "<div class=\"profile-security-icon\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z\"/><path d=\"m9 12 2 2 4-4\"/></svg></div>" +
+                "<div class=\"profile-security-copy\"><strong>Your account is secure with AVENOR BANK</strong>" +
+                "<span>" + (hasPin ? "Transaction PIN is active · Role-based security &amp; audit logging enabled." : "Set a Transaction PIN in Safety Centre to strengthen transfer security.") + "</span></div>" +
+                "</div>" +
+                "</div>" +
+                "</article>" +
+
+                "<article class=\"panel profile-actions-panel\">" +
+                "<div class=\"profile-section-label\">" +
+                "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polygon points=\"13 2 3 14 12 14 11 22 21 10 12 10 13 2\"/></svg>" +
+                "<span>Quick Actions</span>" +
+                "</div>" +
+                "<div class=\"profile-quick-actions-grid\">" +
+                "<a class=\"button secondary profile-quick-btn\" href=\"/safety-centre\"><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/></svg><span>Manage Password &amp; PIN</span></a>" +
+                "<a class=\"button secondary profile-quick-btn\" href=\"/accounts\"><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"20\" height=\"14\" x=\"2\" y=\"5\" rx=\"2\"/><line x1=\"2\" y1=\"10\" x2=\"22\" y2=\"10\"/></svg><span>View Accounts</span></a>" +
+                "</div>" +
+                "</article>" +
+                "</div>" +
+                "</section>";
     }
 
     private static String accountOptions(List<BankAccount> accounts) {

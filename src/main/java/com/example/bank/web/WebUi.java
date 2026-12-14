@@ -68,7 +68,7 @@ public final class WebUi {
                 .append("<button type=\"button\" class=\"button secondary\" data-confirm-cancel>Cancel</button>")
                 .append("<button type=\"button\" class=\"button\" data-confirm-accept>Confirm</button>")
                 .append("</div></dialog>");
-        out.append("<script src=\"/assets/app.js\"></script></body></html>");
+        out.append("</body></html>");
         return out.toString();
     }
 
@@ -89,7 +89,7 @@ public final class WebUi {
                 "</div>" +
                 "<div class=\"topbar-actions\">" +
                 "<button type=\"button\" id=\"balance-eye-toggle\" class=\"button secondary topbar-btn\" aria-pressed=\"false\" title=\"Show or hide balances\" aria-label=\"Toggle balance visibility\">" +
-                "<svg class=\"btn-icon-svg eye-open\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7Z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>" +
+                "<svg class=\"btn-icon-svg eye-open\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M2 12C5 5 19 5 22 12C19 19 5 19 2 12Z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>" +
                 "<svg class=\"btn-icon-svg eye-closed\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\" style=\"display:none;\"><path d=\"M9.88 9.88a3 3 0 1 0 4.24 4.24\"/><path d=\"M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68\"/><path d=\"M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61\"/><line x1=\"2\" y1=\"2\" x2=\"22\" y2=\"22\"/></svg>" +
                 "<span class=\"btn-txt\">Hide balances</span>" +
                 "</button>" +

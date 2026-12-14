@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS bank_account (
   CONSTRAINT uq_bank_account_owner_type UNIQUE(owner_username, account_type)
 );
 ALTER TABLE bank_account ADD COLUMN IF NOT EXISTS customer_id VARCHAR(20);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_bank_account_no ON bank_account(account_no);
 
 CREATE TABLE IF NOT EXISTS bank_transaction (
   transaction_id VARCHAR(36) PRIMARY KEY,

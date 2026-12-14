@@ -76,6 +76,7 @@ public final class Database implements AutoCloseable {
             migrateScheduledTransfers();
             migrateAccountLimitsAndKyc();
             migrateAccountNumbersTo12Digits();
+            migrateAccountNumberConstraints();
         } catch (IOException | SQLException e) {
             throw new IllegalStateException("Cannot initialize database", e);
         }
@@ -617,6 +618,34 @@ public final class Database implements AutoCloseable {
             stmt.executeUpdate();
         } catch (SQLException ignore) {
             // Table or column might not exist in some configurations or partial schemas
+        }
+    }
+
+    private void migrateAccountNumberConstraints() {
+        synchronized (MIGRATION_LOCK) {
+            try (Connection connection = connection()) {
+                connection.setAutoCommit(false);
+                try {
+                    try (PreparedStatement query = connection.prepareStatement("SELECT 1 FROM schema_version WHERE version=11");
+                         ResultSet row = query.executeQuery()) {
+                        if (row.next()) { connection.commit(); return; }
+                    }
+                    try (Statement stmt = connection.createStatement()) {
+                        stmt.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_bank_account_no ON bank_account(account_no)");
+                    }
+                    try (PreparedStatement insert = connection.prepareStatement(
+                            "INSERT INTO schema_version(version,description,applied_at) VALUES(11,?,CURRENT_TIMESTAMP)")) {
+                        insert.setString(1, "Enforce unique account number index");
+                        insert.executeUpdate();
+                    }
+                    connection.commit();
+                } catch (SQLException | RuntimeException e) {
+                    try { connection.rollback(); } catch (SQLException rollback) { e.addSuppressed(rollback); }
+                    throw e;
+                }
+            } catch (SQLException e) {
+                throw new IllegalStateException("Could not apply account number constraint migration", e);
+            }
         }
     }
 

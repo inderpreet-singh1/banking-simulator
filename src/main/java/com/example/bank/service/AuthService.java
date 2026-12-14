@@ -145,6 +145,9 @@ public final class AuthService {
             BigDecimal opening = data.openingBalance() == null
                     ? (accType == AccountType.SAVINGS ? new BigDecimal("500.00") : BigDecimal.ZERO)
                     : data.openingBalance();
+            if (opening.compareTo(BigDecimal.ZERO) < 0) {
+                throw new ValidationException("Opening deposit cannot be negative.");
+            }
             if (accType == AccountType.SAVINGS && opening.compareTo(SavingsAccount.MINIMUM_BALANCE) < 0) {
                 throw new ValidationException("Savings accounts require an opening deposit of at least ₹500.00.");
             }

@@ -71,35 +71,49 @@ public final class BankingService {
     }
 
     public BankAccount createAccount(String owner, AccountType type, BigDecimal openingBalance, UserPrincipal actor) {
+        return createAccount(owner, type, openingBalance, actor, null);
+    }
+
+    public BankAccount createAccount(String owner, AccountType type, BigDecimal openingBalance, UserPrincipal actor, String idempotencyKey) {
         if (actor == null) throw new AuthorizationException("Sign in to open a bank account.");
         if (actor.role() == Role.CUSTOMER && !pins.hasPin(actor))
             throw new ValidationException("Set a Transaction PIN before opening your first account.");
         Audit audit = new Audit(null, null);
         String normalizedOwner = owner == null ? null : owner.trim().toLowerCase(java.util.Locale.ROOT);
         BigDecimal normalizedOpening = normalizeScale(openingBalance);
-        return process(TransactionType.OPEN_ACCOUNT, normalizedOpening, actor, audit, new long[0], connection -> {
-            if (type == null) throw new ValidationException("Account type is required.");
-            requireAmount(openingBalance, type == AccountType.CURRENT);
-            if (type == AccountType.SAVINGS && normalizedOpening.compareTo(SavingsAccount.MINIMUM_BALANCE) < 0)
-                throw new ValidationException("Savings accounts require an opening balance of at least 500.00.");
-            if (normalizedOwner == null || normalizedOwner.isBlank()) throw new ValidationException("Account owner is required.");
-            requireAccountCreationAccess(normalizedOwner, actor);
-            if (!accounts.userExists(connection, normalizedOwner)) throw new ValidationException("No registered user named '" + normalizedOwner + "'.");
-            List<BankAccount> existingAccounts = accounts.list(connection, normalizedOwner);
-            if (existingAccounts.size() >= 2) {
-                throw new ValidationException("Customer already has the maximum allowed two bank accounts (one Savings and one Current). Further account creation is restricted.");
-            }
-            for (BankAccount existing : existingAccounts) {
-                if (existing.type() == type) {
-                    String typeLabel = type == AccountType.SAVINGS ? "Savings" : "Current";
-                    throw new ValidationException("Customer already has a " + typeLabel + " Account. A customer cannot create two " + typeLabel + " Accounts under the same Customer ID.");
-                }
-            }
+        OperationResult<BankAccount> result = process(TransactionType.OPEN_ACCOUNT, normalizedOpening, actor, audit, new long[0], idempotencyKey, connection -> {
+            validateAccountCreationInputs(connection, normalizedOwner, type, openingBalance, normalizedOpening, actor);
             long number = accounts.insert(connection, normalizedOwner, type, normalizedOpening);
             audit.destination = number;
-            audit.details = "BAL:0.00->" + normalizedOpening.toPlainString();
+            audit.details = "TYPE:" + type.name() + " | BAL:0.00->" + normalizedOpening.toPlainString();
             return accounts.find(connection, number, false);
-        }).value();
+        }, null);
+        if (result.value() != null) return result.value();
+        if (result.transaction() != null && result.transaction().destinationAccount() != null) {
+            return getAccount(result.transaction().destinationAccount(), actor);
+        }
+        throw new BankException("Could not retrieve the opened account.");
+    }
+
+    private void validateAccountCreationInputs(Connection connection, String normalizedOwner, AccountType type,
+                                               BigDecimal rawOpening, BigDecimal normalizedOpening, UserPrincipal actor) throws SQLException {
+        if (type == null) throw new ValidationException("Account type is required.");
+        requireAmount(rawOpening, type == AccountType.CURRENT);
+        if (type == AccountType.SAVINGS && normalizedOpening.compareTo(SavingsAccount.MINIMUM_BALANCE) < 0)
+            throw new ValidationException("Savings accounts require an opening balance of at least 500.00.");
+        if (normalizedOwner == null || normalizedOwner.isBlank()) throw new ValidationException("Account owner is required.");
+        requireAccountCreationAccess(normalizedOwner, actor);
+        if (!accounts.userExists(connection, normalizedOwner)) throw new ValidationException("No registered user named '" + normalizedOwner + "'.");
+        List<BankAccount> existingAccounts = accounts.list(connection, normalizedOwner);
+        if (existingAccounts.size() >= 2) {
+            throw new ValidationException("Customer already has the maximum allowed two bank accounts (one Savings and one Current). Further account creation is restricted.");
+        }
+        for (BankAccount existing : existingAccounts) {
+            if (existing.type() == type) {
+                String typeLabel = type == AccountType.SAVINGS ? "Savings" : "Current";
+                throw new ValidationException("Customer already has a " + typeLabel + " Account. A customer cannot create two " + typeLabel + " Accounts under the same Customer ID.");
+            }
+        }
     }
 
     public TransactionRecord deposit(long accountNumber, BigDecimal amount, UserPrincipal actor) {
@@ -824,13 +838,26 @@ public final class BankingService {
 
     public BankAccount createAccountWithPin(String owner, AccountType type, BigDecimal openingBalance,
                                             char[] pin, char[] confirmPin, PinService pinService, UserPrincipal actor) {
+        return createAccountWithPin(owner, type, openingBalance, pin, confirmPin, pinService, actor, null);
+    }
+
+    public BankAccount createAccountWithPin(String owner, AccountType type, BigDecimal openingBalance,
+                                            char[] pin, char[] confirmPin, PinService pinService, UserPrincipal actor,
+                                            String idempotencyKey) {
         if (actor == null) throw new AuthorizationException("Sign in to open a bank account.");
+        String normalizedOwner = owner == null ? null : owner.trim().toLowerCase(java.util.Locale.ROOT);
+        BigDecimal normalizedOpening = normalizeScale(openingBalance);
+        try (Connection connection = database.connection()) {
+            validateAccountCreationInputs(connection, normalizedOwner, type, openingBalance, normalizedOpening, actor);
+        } catch (SQLException e) {
+            throw new BankException("Could not validate account eligibility.", e);
+        }
         if (actor.role() == Role.CUSTOMER && pinService != null && !pinService.hasPin(actor)) {
             pinService.setPin(actor, pin, confirmPin);
         } else if (pin != null && pin.length > 0 && pinService != null) {
             pinService.verifyPin(actor, pin);
         }
-        return createAccount(owner, type, openingBalance, actor);
+        return createAccount(owner, type, openingBalance, actor, idempotencyKey);
     }
 
     public TransactionRecord deposit(long accountNumber, BigDecimal amount, String description,

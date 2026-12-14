@@ -15,6 +15,7 @@ import com.example.bank.service.AuthService.RegistrationResult;
 import com.example.bank.web.AdminPages;
 import com.example.bank.web.CustomerPages;
 import com.example.bank.web.ModulePages;
+import com.example.bank.web.PublicPages;
 import com.example.bank.web.WebUi;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -160,12 +161,16 @@ public final class WebBankingApp implements AutoCloseable {
                     case "/login" -> sendHtml(exchange, 200, loginPage(session, query(exchange).get("notice")));
                     case "/register" -> sendHtml(exchange, 200, registerPage(session, null));
                     case "/reset-password" -> sendHtml(exchange, 200, resetPasswordPage(session, null));
+                    case "/personal" -> sendHtml(exchange, 200, page("Personal Banking", PublicPages.personalPage(context, session.principal != null)));
+                    case "/business" -> sendHtml(exchange, 200, page("Business Banking", PublicPages.businessPage(context, session.principal != null)));
+                    case "/wealth" -> sendHtml(exchange, 200, page("Wealth Management", PublicPages.wealthPage(context, session.principal != null)));
+                    case "/about", "/about-us" -> sendHtml(exchange, 200, page("About Us", PublicPages.aboutPage(session.principal != null)));
                     case "/profile" -> sendAppPage(exchange, session, "My Profile", "/profile", query(exchange), u -> ModulePages.fullProfilePage(context, u, session.csrf));
                     case "/services" -> sendAppPage(exchange, session, "Services Directory", "/services", query(exchange), CustomerPages::servicesDirectory);
                     case "/apply" -> sendAppPage(exchange, session, "Apply Now", "/apply", query(exchange), u -> CustomerPages.applyNowHub());
                     case "/pay" -> sendAppPage(exchange, session, "Payments Hub", "/pay", query(exchange), u -> CustomerPages.payHub());
                     case "/accounts" -> sendAppPage(exchange, session, "My Accounts", "/accounts", query(exchange), u -> CustomerPages.accountsPage(context, u, session.csrf));
-                    case "/open-account" -> sendAppPage(exchange, session, "Open Account", "/open-account", query(exchange), u -> CustomerPages.openAccountPage(context, u, session.csrf, query(exchange).get("type")));
+                    case "/open-account" -> sendAppPage(exchange, session, "Open Account", "/open-account", query(exchange), u -> CustomerPages.openAccountPage(context, u, session.csrf, query(exchange).get("type"), query(exchange).get("created")));
                     case "/send-money" -> sendAppPage(exchange, session, "Send Money", "/send-money", query(exchange), u -> CustomerPages.sendMoneyPage(context, u, session.csrf, query(exchange).get("to")));
                     case "/deposit" -> sendAppPage(exchange, session, "Deposit Money", "/deposit", query(exchange), u -> CustomerPages.depositPage(context, u, session.csrf, query(exchange).get("account")));
                     case "/withdraw" -> sendAppPage(exchange, session, "Withdraw Money", "/withdraw", query(exchange), u -> CustomerPages.withdrawPage(context, u, session.csrf, query(exchange).get("account")));
@@ -225,9 +230,9 @@ public final class WebBankingApp implements AutoCloseable {
                 case "/reset-password" -> resetPassword(exchange, session, form);
                 case "/logout" -> logout(exchange, session);
                 case "/accounts" -> createAccount(exchange, session, form);
-                case "/deposit" -> deposit(exchange, session, form);
-                case "/withdraw" -> withdraw(exchange, session, form);
-                case "/transfer" -> transfer(exchange, session, form);
+                case "/deposit" -> runWithPageError(exchange, "/deposit", () -> deposit(exchange, session, form));
+                case "/withdraw" -> runWithPageError(exchange, "/withdraw", () -> withdraw(exchange, session, form));
+                case "/transfer" -> runWithPageError(exchange, "/send-money", () -> transfer(exchange, session, form));
                 case "/status" -> status(exchange, session, form);
                 case "/reverse" -> reverse(exchange, session, form);
                 case "/password" -> password(exchange, session, form);
@@ -235,47 +240,47 @@ public final class WebBankingApp implements AutoCloseable {
                 case "/fraud-alert" -> reviewFraudAlert(exchange, session, form);
                 case "/fraud-rule" -> updateFraudRule(exchange, session, form);
                 case "/password-reset/issue" -> issuePasswordReset(exchange, session, form);
-                case "/accounts/close" -> closeAccount(exchange, session, form);
-                case "/pin/set" -> setPin(exchange, session, form);
-                case "/pin/change" -> changePin(exchange, session, form);
-                case "/pin/reset" -> resetPin(exchange, session, form);
-                case "/beneficiaries/add" -> addBeneficiary(exchange, session, form);
-                case "/beneficiaries/edit" -> editBeneficiary(exchange, session, form);
-                case "/beneficiaries/delete" -> deleteBeneficiary(exchange, session, form);
-                case "/beneficiaries/favorite" -> favoriteBeneficiary(exchange, session, form);
-                case "/beneficiaries/active" -> activateBeneficiary(exchange, session, form);
-                case "/beneficiaries/limit" -> limitBeneficiary(exchange, session, form);
-                case "/scheduled-transfers/create" -> createScheduledTransfer(exchange, session, form);
-                case "/scheduled-transfers/edit" -> editScheduledTransfer(exchange, session, form);
-                case "/scheduled-transfers/cancel" -> cancelScheduledTransfer(exchange, session, form);
-                case "/scheduled-transfers/pause" -> pauseScheduledTransfer(exchange, session, form);
-                case "/scheduled-transfers/resume" -> resumeScheduledTransfer(exchange, session, form);
+                case "/accounts/close" -> runWithPageError(exchange, "/accounts", () -> closeAccount(exchange, session, form));
+                case "/pin/set" -> runWithPageError(exchange, "/safety-centre", () -> setPin(exchange, session, form));
+                case "/pin/change" -> runWithPageError(exchange, "/safety-centre", () -> changePin(exchange, session, form));
+                case "/pin/reset" -> runWithPageError(exchange, "/safety-centre", () -> resetPin(exchange, session, form));
+                case "/beneficiaries/add" -> runWithPageError(exchange, "/beneficiaries", () -> addBeneficiary(exchange, session, form));
+                case "/beneficiaries/edit" -> runWithPageError(exchange, "/beneficiaries", () -> editBeneficiary(exchange, session, form));
+                case "/beneficiaries/delete" -> runWithPageError(exchange, "/beneficiaries", () -> deleteBeneficiary(exchange, session, form));
+                case "/beneficiaries/favorite" -> runWithPageError(exchange, "/beneficiaries", () -> favoriteBeneficiary(exchange, session, form));
+                case "/beneficiaries/active" -> runWithPageError(exchange, "/beneficiaries", () -> activateBeneficiary(exchange, session, form));
+                case "/beneficiaries/limit" -> runWithPageError(exchange, "/beneficiaries", () -> limitBeneficiary(exchange, session, form));
+                case "/scheduled-transfers/create" -> runWithPageError(exchange, "/scheduled-transfers", () -> createScheduledTransfer(exchange, session, form));
+                case "/scheduled-transfers/edit" -> runWithPageError(exchange, "/scheduled-transfers", () -> editScheduledTransfer(exchange, session, form));
+                case "/scheduled-transfers/cancel" -> runWithPageError(exchange, "/scheduled-transfers", () -> cancelScheduledTransfer(exchange, session, form));
+                case "/scheduled-transfers/pause" -> runWithPageError(exchange, "/scheduled-transfers", () -> pauseScheduledTransfer(exchange, session, form));
+                case "/scheduled-transfers/resume" -> runWithPageError(exchange, "/scheduled-transfers", () -> resumeScheduledTransfer(exchange, session, form));
                 case "/notifications/read" -> markNotificationRead(exchange, session, form);
                 case "/notifications/read-all" -> markAllNotificationsRead(exchange, session);
-                case "/support" -> submitSupport(exchange, session, form);
-                case "/fd/open" -> openFd(exchange, session, form);
-                case "/fd/close" -> closeFd(exchange, session, form);
-                case "/rd/open" -> openRd(exchange, session, form);
-                case "/rd/pay" -> payRd(exchange, session, form);
-                case "/rd/close" -> closeRd(exchange, session, form);
-                case "/credit-cards/apply" -> applyCreditCard(exchange, session, form);
-                case "/credit-cards/spend" -> spendCreditCard(exchange, session, form);
-                case "/credit-cards/pay" -> payCreditCard(exchange, session, form);
-                case "/credit-cards/controls" -> controlsCreditCard(exchange, session, form);
-                case "/loans/apply" -> applyLoan(exchange, session, form);
-                case "/loans/pay" -> payLoan(exchange, session, form);
-                case "/insurance/apply" -> applyInsurance(exchange, session, form);
-                case "/bill-pay" -> payBill(exchange, session, form);
-                case "/debit-cards/issue" -> issueDebitCard(exchange, session, form);
-                case "/debit-cards/controls" -> controlsDebitCard(exchange, session, form);
-                case "/forex/convert" -> convertForex(exchange, session, form);
-                case "/upi/create" -> createUpi(exchange, session, form);
-                case "/upi/send" -> sendUpi(exchange, session, form);
-                case "/upi/request" -> requestUpi(exchange, session, form);
-                case "/upi/respond" -> respondUpi(exchange, session, form);
-                case "/mutual-funds/buy" -> buyMutualFund(exchange, session, form);
-                case "/mutual-funds/redeem" -> redeemMutualFund(exchange, session, form);
-                case "/mutual-funds/sip" -> startSip(exchange, session, form);
+                case "/support" -> runWithPageError(exchange, "/support", () -> submitSupport(exchange, session, form));
+                case "/fd/open" -> runWithPageError(exchange, "/fd-rd", () -> openFd(exchange, session, form));
+                case "/fd/close" -> runWithPageError(exchange, "/fd-rd", () -> closeFd(exchange, session, form));
+                case "/rd/open" -> runWithPageError(exchange, "/fd-rd", () -> openRd(exchange, session, form));
+                case "/rd/pay" -> runWithPageError(exchange, "/fd-rd", () -> payRd(exchange, session, form));
+                case "/rd/close" -> runWithPageError(exchange, "/fd-rd", () -> closeRd(exchange, session, form));
+                case "/credit-cards/apply" -> runWithPageError(exchange, "/credit-cards", () -> applyCreditCard(exchange, session, form));
+                case "/credit-cards/spend" -> runWithPageError(exchange, "/credit-cards", () -> spendCreditCard(exchange, session, form));
+                case "/credit-cards/pay" -> runWithPageError(exchange, "/credit-cards", () -> payCreditCard(exchange, session, form));
+                case "/credit-cards/controls" -> runWithPageError(exchange, "/credit-cards", () -> controlsCreditCard(exchange, session, form));
+                case "/loans/apply" -> runWithPageError(exchange, "/loans", () -> applyLoan(exchange, session, form));
+                case "/loans/pay" -> runWithPageError(exchange, "/loans", () -> payLoan(exchange, session, form));
+                case "/insurance/apply" -> runWithPageError(exchange, "/insurance", () -> applyInsurance(exchange, session, form));
+                case "/bill-pay" -> runWithPageError(exchange, "/bill-pay", () -> payBill(exchange, session, form));
+                case "/debit-cards/issue" -> runWithPageError(exchange, "/cards-forex", () -> issueDebitCard(exchange, session, form));
+                case "/debit-cards/controls" -> runWithPageError(exchange, "/cards-forex", () -> controlsDebitCard(exchange, session, form));
+                case "/forex/convert" -> runWithPageError(exchange, "/cards-forex", () -> convertForex(exchange, session, form));
+                case "/upi/create" -> runWithPageError(exchange, "/upi", () -> createUpi(exchange, session, form));
+                case "/upi/send" -> runWithPageError(exchange, "/upi", () -> sendUpi(exchange, session, form));
+                case "/upi/request" -> runWithPageError(exchange, "/upi", () -> requestUpi(exchange, session, form));
+                case "/upi/respond" -> runWithPageError(exchange, "/upi", () -> respondUpi(exchange, session, form));
+                case "/mutual-funds/buy" -> runWithPageError(exchange, "/mutual-funds", () -> buyMutualFund(exchange, session, form));
+                case "/mutual-funds/redeem" -> runWithPageError(exchange, "/mutual-funds", () -> redeemMutualFund(exchange, session, form));
+                case "/mutual-funds/sip" -> runWithPageError(exchange, "/mutual-funds", () -> startSip(exchange, session, form));
                 case "/admin/loans/review" -> reviewLoan(exchange, session, form);
                 case "/admin/cards/review" -> reviewCard(exchange, session, form);
                 case "/admin/insurance/review" -> reviewInsurance(exchange, session, form);
@@ -405,6 +410,19 @@ public final class WebBankingApp implements AutoCloseable {
         redirect(exchange, "/login?notice=" + encode("You have signed out."));
     }
 
+    @FunctionalInterface
+    private interface PostAction { void run() throws IOException; }
+
+    private void runWithPageError(HttpExchange exchange, String errorRedirectPath, PostAction action) throws IOException {
+        try {
+            action.run();
+        } catch (com.example.bank.exception.AuthorizationException e) {
+            throw e;
+        } catch (BankException e) {
+            redirect(exchange, errorRedirectPath + "?error=" + encode(e.getMessage()));
+        }
+    }
+
     private void createAccount(HttpExchange exchange, Session session, Map<String, String> form) throws IOException {
         UserPrincipal user = principal(session);
         String owner = user.role() == Role.ADMIN ? required(form, "owner") : user.username();
@@ -412,22 +430,28 @@ public final class WebBankingApp implements AutoCloseable {
         BigDecimal opening = decimal(form, "opening");
         String pin = form.get("pin");
         String confirmPin = form.get("confirmPin");
+        String idempotencyKey = form.get("idempotencyKey");
         try {
+            BankAccount created;
             if (user.role() == Role.CUSTOMER) {
-                context.banking().createAccountWithPin(owner, type, opening, chars(pin), chars(confirmPin), context.pins(), user);
+                created = context.banking().createAccountWithPin(owner, type, opening, chars(pin), chars(confirmPin),
+                        context.pins(), user, idempotencyKey);
             } else {
-                context.banking().createAccount(owner, type, opening, user);
+                created = context.banking().createAccount(owner, type, opening, user, idempotencyKey);
             }
             context.notifications().notify(owner, "TRANSACTION", "New Account Opened",
-                    type + " account opened with initial balance " + opening.toPlainString() + ".");
-            redirect(exchange, "/accounts?notice=" + encode("Account opened successfully."));
+                    type + " account " + created.accountNumber() + " opened with initial balance ₹" + created.balance().toPlainString() + ".");
+            redirect(exchange, "/open-account?created=" + created.accountNumber() + "&notice=" + encode("Account " + created.accountNumber() + " opened successfully."));
         } catch (BankException e) {
-            redirect(exchange, "/open-account?error=" + encode(e.getMessage()));
+            redirect(exchange, "/open-account?type=" + encode(type.name()) + "&error=" + encode(e.getMessage()));
         }
     }
 
     private void deposit(HttpExchange exchange, Session session, Map<String, String> form) throws IOException {
         UserPrincipal user = principal(session);
+        long accountNo = number(form, "account");
+        BigDecimal amount = decimal(form, "amount");
+        String idempotencyKey = required(form, "idempotencyKey");
         String pinStr = form.get("pin");
         String createPin = form.get("createPin");
         String confirmPin = form.get("confirmPin");
@@ -437,11 +461,11 @@ public final class WebBankingApp implements AutoCloseable {
         }
         TransactionRecord tx;
         if (form.containsKey("pin") || (createPin != null && !createPin.isBlank())) {
-            tx = context.banking().depositWithPin(number(form, "account"), decimal(form, "amount"),
-                    form.get("description"), chars(pinStr), context.pins(), user, required(form, "idempotencyKey"));
+            tx = context.banking().depositWithPin(accountNo, amount,
+                    form.get("description"), chars(pinStr), context.pins(), user, idempotencyKey);
         } else {
-            tx = context.banking().deposit(number(form, "account"), decimal(form, "amount"),
-                    form.get("description"), user, required(form, "idempotencyKey"));
+            tx = context.banking().deposit(accountNo, amount,
+                    form.get("description"), user, idempotencyKey);
         }
         context.notifications().notify(user.username(), "TRANSACTION", "Deposit Completed",
                 "Deposited " + tx.amount() + " into account " + tx.destinationAccount() + ".");
@@ -450,6 +474,9 @@ public final class WebBankingApp implements AutoCloseable {
 
     private void withdraw(HttpExchange exchange, Session session, Map<String, String> form) throws IOException {
         UserPrincipal user = principal(session);
+        long accountNo = number(form, "account");
+        BigDecimal amount = decimal(form, "amount");
+        String idempotencyKey = required(form, "idempotencyKey");
         String pinStr = form.get("pin");
         String createPin = form.get("createPin");
         String confirmPin = form.get("confirmPin");
@@ -459,11 +486,11 @@ public final class WebBankingApp implements AutoCloseable {
         }
         TransactionRecord tx;
         if (form.containsKey("pin") || (createPin != null && !createPin.isBlank())) {
-            tx = context.banking().withdrawWithPin(number(form, "account"), decimal(form, "amount"),
-                    form.get("description"), chars(pinStr), context.pins(), user, required(form, "idempotencyKey"));
+            tx = context.banking().withdrawWithPin(accountNo, amount,
+                    form.get("description"), chars(pinStr), context.pins(), user, idempotencyKey);
         } else {
-            tx = context.banking().withdraw(number(form, "account"), decimal(form, "amount"),
-                    form.get("description"), user, required(form, "idempotencyKey"));
+            tx = context.banking().withdraw(accountNo, amount,
+                    form.get("description"), user, idempotencyKey);
         }
         context.notifications().notify(user.username(), "TRANSACTION", "Withdrawal Completed",
                 "Withdrew " + tx.amount() + " from account " + tx.sourceAccount() + ".");
@@ -472,6 +499,10 @@ public final class WebBankingApp implements AutoCloseable {
 
     private void transfer(HttpExchange exchange, Session session, Map<String, String> form) throws IOException {
         UserPrincipal user = principal(session);
+        long source = number(form, "source");
+        long destination = number(form, "destination");
+        BigDecimal amount = decimal(form, "amount");
+        String idempotencyKey = required(form, "idempotencyKey");
         String pin = form.get("pin");
         String createPin = form.get("createPin");
         String confirmPin = form.get("confirmPin");
@@ -479,8 +510,8 @@ public final class WebBankingApp implements AutoCloseable {
             context.pins().setPin(user, chars(createPin), chars(confirmPin));
             pin = createPin;
         }
-        TransactionRecord tx = context.banking().transferWithPin(number(form, "source"), number(form, "destination"),
-                decimal(form, "amount"), form.get("description"), chars(pin), context.pins(), user, required(form, "idempotencyKey"));
+        TransactionRecord tx = context.banking().transferWithPin(source, destination,
+                amount, form.get("description"), chars(pin), context.pins(), user, idempotencyKey);
         context.notifications().notify(user.username(), "TRANSACTION", "Transfer Sent",
                 "Transferred " + tx.amount() + " from " + tx.sourceAccount() + " to " + tx.destinationAccount() + ".");
         redirect(exchange, "/transaction?id=" + encode(tx.id()) + "&notice=" + encode("Transfer completed."));
@@ -599,26 +630,211 @@ public final class WebBankingApp implements AutoCloseable {
         TransactionStatus status = query.getOrDefault("status", "").isBlank() ? null : enumValue(TransactionStatus.class, query.get("status"));
         Long account = selectedAccount.isBlank() ? null : parseLong(selectedAccount);
         int pageNumber = parsePage(query);
+        List<BankAccount> accessibleAccounts = context.banking().accounts(user);
         TransactionPage result = context.banking().statementPage(account, from, through, status, pageNumber, 25, user);
         if (result.totalPages() > 0 && pageNumber >= result.totalPages()) {
             pageNumber = (int) Math.min(Integer.MAX_VALUE, result.totalPages() - 1);
             result = context.banking().statementPage(account, from, through, status, pageNumber, 25, user);
         }
-        StringBuilder body = header(user, "Transaction statement", "/dashboard");
-        body.append("<section class=\"panel\"><p class=\"eyebrow\">HISTORY</p><h2>Filter transactions</h2><form method=get action=/statement class=inline-form>")
-                .append(field("Account (blank for all)", "account", "number", selectedAccount))
-                .append(field("From", "from", "date", from == null ? "" : from.toString()))
+        StatementSnapshot snapshot = context.banking().statementSnapshot(account, from, through, status, user);
+        BankAccount selectedObj = account == null ? null : accessibleAccounts.stream()
+                .filter(a -> a.accountNumber() == account).findFirst().orElse(null);
+
+        StringBuilder body = new StringBuilder();
+        body.append("<section class=\"panel statement-header-panel\">")
+                .append("<div class=\"statement-header-row\">")
+                .append("<div class=\"statement-header-main\">")
+                .append("<p class=\"eyebrow\">ACCOUNT STATEMENTS</p>")
+                .append("<div class=\"account-detail-title-row\">")
+                .append("<h2>").append(selectedObj != null ? esc(selectedObj.type() + " Account Statement") : "Transaction Statements").append("</h2>");
+        if (selectedObj != null) {
+            body.append("<span class=\"acct-no-badge\">").append(selectedObj.accountNumber()).append("</span>")
+                    .append("<span class=\"badge ").append(statusBadgeClass(selectedObj.status())).append(" account-status-pill\">")
+                    .append(selectedObj.status()).append("</span>");
+        }
+        body.append("</div>");
+        if (selectedObj != null) {
+            String holderDisplay = holderDisplayName(user, selectedObj.ownerUsername());
+            body.append("<p class=\"account-detail-holder\">Account Holder: <strong>").append(esc(holderDisplay)).append("</strong>");
+            if (!holderDisplay.equals(selectedObj.ownerUsername())) {
+                body.append(" <span class=\"muted\">(@").append(esc(selectedObj.ownerUsername())).append(")</span>");
+            }
+            body.append("</p>");
+        } else {
+            body.append("<p class=\"account-detail-holder\">Showing statements across <strong>")
+                    .append(accessibleAccounts.size()).append("</strong> accessible account(s).</p>");
+        }
+        body.append("</div>")
+                .append("<div class=\"statement-export-actions\">")
+                .append("<a class=\"button secondary\" href=\"/accounts\">← Back to My Accounts</a>")
+                .append("<a class=\"button secondary download-link\" href=\"").append(statementPdfUrl(account, from, through, status)).append("\">Download PDF statement</a>")
+                .append("<a class=\"button secondary download-link\" href=\"").append(statementCsvUrl(account, from, through, status)).append("\">Export CSV</a>")
+                .append("<a class=\"button secondary download-link\" href=\"").append(statementXlsxUrl(account, from, through, status)).append("\">Export Excel</a>")
+                .append("</div></div></section>");
+
+        String periodLabel = (from == null && through == null) ? "All statement dates"
+                : (from == null ? "Through " + through : through == null ? "From " + from : from + " to " + through);
+        body.append("<section class=\"kpi-grid four-col statement-summary-grid\">");
+        if (selectedObj != null) {
+            AccountStatementBalance stmtBal = snapshot.accountBalances().stream()
+                    .filter(b -> b.accountNumber() == selectedObj.accountNumber())
+                    .findFirst().orElse(null);
+            BigDecimal openingBal = stmtBal != null ? stmtBal.openingBalance() : selectedObj.balance();
+            BigDecimal closingBal = stmtBal != null ? stmtBal.closingBalance() : selectedObj.balance();
+            body.append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">OPENING BALANCE</span></div>")
+                    .append("<strong>").append(WebUi.money(openingBal)).append("</strong>")
+                    .append("<span class=\"kpi-sub\">Before period start</span></div>")
+                    .append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">CLOSING BALANCE</span></div>")
+                    .append("<strong class=\"credit\">").append(WebUi.money(closingBal)).append("</strong>")
+                    .append("<span class=\"kpi-sub\">").append(esc(periodLabel)).append("</span></div>")
+                    .append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">AVAILABLE BALANCE</span></div>")
+                    .append("<strong>").append(WebUi.money(selectedObj.balance())).append("</strong>")
+                    .append("<span class=\"kpi-sub\">Min. balance: ").append(WebUi.money(selectedObj.minimumBalance())).append("</span></div>")
+                    .append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">MATCHING TRANSACTIONS</span></div>")
+                    .append("<strong>").append(result.totalRecords()).append("</strong>")
+                    .append("<span class=\"kpi-sub\">").append(status == null ? "All statuses" : "Status: " + status).append("</span></div>");
+        } else {
+            BigDecimal combinedActive = accessibleAccounts.stream()
+                    .filter(a -> a.status() == AccountStatus.ACTIVE)
+                    .map(BankAccount::balance)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            body.append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">ACCOUNTS INCLUDED</span></div>")
+                    .append("<strong>").append(accessibleAccounts.size()).append("</strong>")
+                    .append("<span class=\"kpi-sub\">Combined view</span></div>")
+                    .append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">ACTIVE BALANCE</span></div>")
+                    .append("<strong class=\"credit\">").append(WebUi.money(combinedActive)).append("</strong>")
+                    .append("<span class=\"kpi-sub\">Across active accounts</span></div>")
+                    .append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">MATCHING TRANSACTIONS</span></div>")
+                    .append("<strong>").append(result.totalRecords()).append("</strong>")
+                    .append("<span class=\"kpi-sub\">").append(esc(periodLabel)).append("</span></div>")
+                    .append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">STATUS FILTER</span></div>")
+                    .append("<strong>").append(status == null ? "All Statuses" : status.toString()).append("</strong>")
+                    .append("<span class=\"kpi-sub\">Select account for ledger balance</span></div>");
+        }
+        body.append("</section>");
+
+        boolean hasFilters = account != null || from != null || through != null || status != null;
+        body.append("<section class=\"panel\">")
+                .append("<div class=\"section-head\"><div><p class=\"eyebrow\">LEDGER &amp; FILTERS</p><h2>Statement Ledger</h2></div>")
+                .append("<span class=\"muted\">").append(esc(periodLabel)).append("</span></div>")
+                .append("<form method=get action=/statement class=\"statement-filter-form\">");
+        if (user.role() == Role.CUSTOMER) {
+            body.append("<label>Account<select name=account><option value=\"\">All My Accounts</option>");
+            for (BankAccount a : accessibleAccounts) {
+                boolean sel = account != null && account == a.accountNumber();
+                body.append("<option value=\"").append(a.accountNumber()).append("\"").append(sel ? " selected" : "").append(">")
+                        .append(a.accountNumber()).append(" · ").append(a.type()).append(" (").append(WebUi.moneyPlain(a.balance())).append(")</option>");
+            }
+            body.append("</select></label>");
+        } else {
+            body.append(field("Account (blank for all)", "account", "number", selectedAccount));
+        }
+        body.append(field("From", "from", "date", from == null ? "" : from.toString()))
                 .append(field("Through", "through", "date", through == null ? "" : through.toString()))
                 .append("<label>Status<select name=status><option value=\"\">Any status</option>");
         for (TransactionStatus item : TransactionStatus.values()) body.append("<option").append(item == status ? " selected" : "").append(">").append(item).append("</option>");
-        body.append("</select></label><button class=\"button\">Filter</button></form>")
-                .append("<a class=\"button secondary download-link\" href=\"").append(statementPdfUrl(account, from, through, status)).append("\">Download PDF statement</a>")
-                .append(" <a class=\"button secondary download-link\" href=\"").append(statementCsvUrl(account, from, through, status)).append("\">Export CSV</a>")
-                .append(" <a class=\"button secondary download-link\" href=\"").append(statementXlsxUrl(account, from, through, status)).append("\">Export Excel</a>")
-                .append(transactionTable(result.transactions()))
+        body.append("</select></label><div class=\"statement-filter-actions\"><button class=\"button\">Filter</button>");
+        if (hasFilters) {
+            body.append("<a class=\"button secondary\" href=\"/statement\">Reset</a>");
+        }
+        body.append("</div></form>")
+                .append(statementLedgerTable(result.transactions(), account, accessibleAccounts, snapshot.runningBalances()))
                 .append(paginationControls(result, page -> statementPageUrl(account, from, through, status, page)))
                 .append("</section>");
         return wrapWebPage(session, "Statements", "/statement", body.toString());
+    }
+
+    private String statementLedgerTable(List<TransactionRecord> transactions, Long focusedAccount,
+                                        List<BankAccount> accessibleAccounts, Map<String, BigDecimal> runningBalances) {
+        java.util.Set<Long> ownedNumbers = new java.util.HashSet<>();
+        for (BankAccount acc : accessibleAccounts) ownedNumbers.add(acc.accountNumber());
+        StringBuilder out = new StringBuilder("<div class=\"table-wrap\"><table class=\"statement-ledger-table\"><thead><tr>")
+                .append("<th>Transaction ID</th><th>Date &amp; Time</th><th>Description</th>")
+                .append("<th class=\"num-col\">Debit</th><th class=\"num-col\">Credit</th><th class=\"num-col\">Closing Balance</th><th>Status</th>")
+                .append("</tr></thead><tbody>");
+        for (TransactionRecord tx : transactions) {
+            String shortId = tx.id().substring(0, Math.min(8, tx.id().length()));
+            boolean isSuccess = tx.status() != TransactionStatus.FAILED;
+            boolean isDebit = false;
+            boolean isCredit = false;
+            if (isSuccess) {
+                switch (tx.type()) {
+                    case OPEN_ACCOUNT, DEPOSIT -> isCredit = true;
+                    case WITHDRAW -> isDebit = true;
+                    case TRANSFER, REVERSAL -> {
+                        if (focusedAccount != null) {
+                            isDebit = focusedAccount.equals(tx.sourceAccount());
+                            isCredit = focusedAccount.equals(tx.destinationAccount());
+                        } else {
+                            boolean srcOwned = tx.sourceAccount() != null && ownedNumbers.contains(tx.sourceAccount());
+                            boolean dstOwned = tx.destinationAccount() != null && ownedNumbers.contains(tx.destinationAccount());
+                            if (srcOwned && !dstOwned) isDebit = true;
+                            else if (!srcOwned && dstOwned) isCredit = true;
+                            else {
+                                isDebit = tx.sourceAccount() != null;
+                                isCredit = tx.destinationAccount() != null;
+                            }
+                        }
+                    }
+                    case STATUS_CHANGE -> { /* Non-monetary status audit event */ }
+                }
+            }
+            String route = switch (tx.type()) {
+                case OPEN_ACCOUNT -> "Account Opening Credit · " + (tx.destinationAccount() == null ? "—" : "A/C " + tx.destinationAccount());
+                case DEPOSIT -> "Cash / Direct Deposit → " + (tx.destinationAccount() == null ? "—" : "A/C " + tx.destinationAccount());
+                case WITHDRAW -> "Cash Withdrawal ← " + (tx.sourceAccount() == null ? "—" : "A/C " + tx.sourceAccount());
+                case TRANSFER -> {
+                    String src = tx.sourceAccount() == null ? "—" : "A/C " + tx.sourceAccount();
+                    String dst = tx.destinationAccount() == null ? "—" : "A/C " + tx.destinationAccount();
+                    yield "Transfer · " + src + " → " + dst;
+                }
+                case REVERSAL -> {
+                    String src = tx.sourceAccount() == null ? "—" : "A/C " + tx.sourceAccount();
+                    String dst = tx.destinationAccount() == null ? "—" : "A/C " + tx.destinationAccount();
+                    yield "Transaction Reversal · " + src + " → " + dst;
+                }
+                case STATUS_CHANGE -> {
+                    Long targetAcct = tx.destinationAccount() != null ? tx.destinationAccount() : tx.sourceAccount();
+                    yield "Account Status Update · " + (targetAcct == null ? "—" : "A/C " + targetAcct);
+                }
+            };
+            String extraNote = tx.failureReason() != null && !tx.failureReason().isBlank()
+                    ? tx.failureReason()
+                    : (tx.details() != null && !tx.details().isBlank() ? tx.details() : "");
+
+            out.append("<tr>")
+                    .append("<td class=\"nowrap-cell\"><div class=\"stmt-tx-id\"><span class=\"mono stmt-tx-code\" title=\"")
+                    .append(esc(tx.id())).append("\">").append(esc(shortId)).append("…</span>")
+                    .append("<a class=\"tx-pdf-pill\" href=\"/receipt.pdf?id=").append(encode(tx.id())).append("\">PDF</a></div></td>")
+                    .append("<td class=\"nowrap-cell\">").append(esc(WebUi.fmtTime(tx.createdAt()))).append("</td>")
+                    .append("<td><div class=\"stmt-desc-title\">").append(esc(route)).append("</div>");
+            if (!extraNote.isBlank()) {
+                out.append("<div class=\"stmt-desc-note\">").append(esc(extraNote)).append("</div>");
+            }
+            out.append("</td>");
+            if (isDebit) {
+                out.append("<td class=\"num-col money debit nowrap-cell\">- ").append(WebUi.money(tx.amount())).append("</td>");
+            } else {
+                out.append("<td class=\"num-col muted\">—</td>");
+            }
+            if (isCredit) {
+                out.append("<td class=\"num-col money credit nowrap-cell\">+ ").append(WebUi.money(tx.amount())).append("</td>");
+            } else {
+                out.append("<td class=\"num-col muted\">—</td>");
+            }
+            BigDecimal closingBal = (focusedAccount != null && runningBalances != null) ? runningBalances.get(tx.id()) : null;
+            if (closingBal != null) {
+                out.append("<td class=\"num-col stmt-running-bal nowrap-cell\"><strong>").append(WebUi.money(closingBal)).append("</strong></td>");
+            } else {
+                out.append("<td class=\"num-col muted\">—</td>");
+            }
+            out.append("<td class=\"nowrap-cell\"><span class=\"badge ").append(tx.status().name().toLowerCase()).append("\">")
+                    .append(tx.status()).append("</span></td></tr>");
+        }
+        if (transactions.isEmpty()) {
+            out.append("<tr><td colspan=\"7\" class=\"empty\">No transactions match those filters.</td></tr>");
+        }
+        return out.append("</tbody></table></div>").toString();
     }
 
     private String reportPage(Session session, Map<String, String> query) {
@@ -1001,29 +1217,7 @@ public final class WebBankingApp implements AutoCloseable {
         StringBuilder body = new StringBuilder("<div class=\"auth-viewport\">");
         
         // Premium Navigation Header
-        body.append("<header class=\"auth-topbar\"><div class=\"auth-topbar-inner\">");
-        body.append("<div class=\"auth-nav-left\">");
-        body.append("<a href=\"/login\" class=\"auth-brand\" aria-label=\"AVENOR BANK\">");
-        body.append("<img src=\"/assets/avenor-symbol.png\" alt=\"AVENOR\" class=\"auth-brand-symbol\">");
-        body.append("<span class=\"brand-title\">AVENOR BANK</span>");
-        body.append("</a>");
-        body.append("<span class=\"nav-divider\"></span>");
-        body.append("<nav class=\"auth-nav-links\">");
-        body.append("<a href=\"/services\" class=\"nav-link\">Personal</a>");
-        body.append("<a href=\"/services\" class=\"nav-link\">Business</a>");
-        body.append("<a href=\"/services\" class=\"nav-link\">Wealth</a>");
-        body.append("<a href=\"/services\" class=\"nav-link\">About Us</a>");
-        body.append("</nav>");
-        body.append("</div>");
-        body.append("<div class=\"auth-nav-right\">");
-        body.append("<a href=\"/services\" class=\"nav-pill-btn\">");
-        body.append("<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></svg>");
-        body.append("<span>Locate Us</span></a>");
-        body.append("<a href=\"/support\" class=\"nav-link nav-help\">");
-        body.append("<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"/><line x1=\"12\" y1=\"17\" x2=\"12.01\" y2=\"17\"/></svg>");
-        body.append("<span>Help</span></a>");
-        body.append("</div>");
-        body.append("</div></header>");
+        body.append(PublicPages.authTopbar(null, session.principal != null));
         
         body.append("<main class=\"auth-stage\">");
         
@@ -1094,9 +1288,8 @@ public final class WebBankingApp implements AutoCloseable {
         String prevMobVerified = "true".equalsIgnoreCase(val(previous, "mobileVerified", "false")) || "482915".equals(val(previous, "otp", "")) ? "true" : "false";
         String defaultOpening = "CURRENT".equals(prevAcctType) ? "0.00" : "500.00";
 
-        StringBuilder body = new StringBuilder("<div class=\"auth-viewport\"><header class=\"auth-topbar\"><div class=\"auth-topbar-inner\">");
-        body.append("<div class=\"auth-nav-left\"><a href=\"/login\" class=\"auth-brand\" aria-label=\"AVENOR BANK\"><img src=\"/assets/avenor-symbol.png\" alt=\"AVENOR\" class=\"auth-brand-symbol\"><span class=\"brand-title\">AVENOR BANK</span></a><span class=\"nav-divider\"></span><nav class=\"auth-nav-links\"><a href=\"/services\" class=\"nav-link\">Personal</a><a href=\"/services\" class=\"nav-link\">Business</a><a href=\"/services\" class=\"nav-link\">Wealth</a><a href=\"/services\" class=\"nav-link\">About Us</a></nav></div>");
-        body.append("<div class=\"auth-nav-right\"><a href=\"/services\" class=\"nav-pill-btn\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></svg><span>Locate Us</span></a><a href=\"/support\" class=\"nav-link nav-help\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"/><line x1=\"12\" y1=\"17\" x2=\"12.01\" y2=\"17\"/></svg><span>Help</span></a></div></div></header>");
+        StringBuilder body = new StringBuilder("<div class=\"auth-viewport\">")
+                .append(PublicPages.authTopbar(null, session.principal != null));
         body.append("<main class=\"auth-centered-stage\"><div class=\"auth-card-white reg-wizard-card\">");
         body.append("<div class=\"auth-card-inner\">");
         body.append("<div class=\"auth-badge\"><span class=\"badge-dot\"></span><span class=\"badge-label\">DIGITAL ONBOARDING · RBI COMPLIANT KYC</span></div>");
@@ -1508,9 +1701,8 @@ public final class WebBankingApp implements AutoCloseable {
     }
 
     private String registrationSuccessPage(RegistrationResult result, Session session) {
-        StringBuilder body = new StringBuilder("<div class=\"auth-viewport\"><header class=\"auth-topbar\"><div class=\"auth-topbar-inner\">");
-        body.append("<div class=\"auth-nav-left\"><a href=\"/login\" class=\"auth-brand\" aria-label=\"AVENOR BANK\"><img src=\"/assets/avenor-symbol.png\" alt=\"AVENOR\" class=\"auth-brand-symbol\"><span class=\"brand-title\">AVENOR BANK</span></a><span class=\"nav-divider\"></span><nav class=\"auth-nav-links\"><a href=\"/services\" class=\"nav-link\">Personal</a><a href=\"/services\" class=\"nav-link\">Business</a><a href=\"/services\" class=\"nav-link\">Wealth</a><a href=\"/services\" class=\"nav-link\">About Us</a></nav></div>");
-        body.append("<div class=\"auth-nav-right\"><a href=\"/services\" class=\"nav-pill-btn\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></svg><span>Locate Us</span></a><a href=\"/support\" class=\"nav-link nav-help\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"/><line x1=\"12\" y1=\"17\" x2=\"12.01\" y2=\"17\"/></svg><span>Help</span></a></div></div></header>");
+        StringBuilder body = new StringBuilder("<div class=\"auth-viewport\">")
+                .append(PublicPages.authTopbar(null, session.principal != null));
         body.append("<main class=\"auth-centered-stage\"><div class=\"auth-card-white reg-wizard-card success-card-stage\">");
         body.append("<div class=\"auth-card-inner\">");
         body.append("<div class=\"success-icon-badge\"><svg viewBox=\"0 0 24 24\" width=\"36\" height=\"36\" fill=\"none\" stroke=\"#00B4D8\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M22 11.08V12a10 10 0 1 1-5.93-9.14\"/><polyline points=\"22 4 12 14.01 9 11.01\"/></svg></div>");
@@ -1546,9 +1738,8 @@ public final class WebBankingApp implements AutoCloseable {
     }
 
     private String resetPasswordPage(Session session, String message) {
-        StringBuilder body = new StringBuilder("<div class=\"auth-viewport\"><header class=\"auth-topbar\"><div class=\"auth-topbar-inner\">");
-        body.append("<div class=\"auth-nav-left\"><a href=\"/login\" class=\"auth-brand\" aria-label=\"AVENOR BANK\"><img src=\"/assets/avenor-symbol.png\" alt=\"AVENOR\" class=\"auth-brand-symbol\"><span class=\"brand-title\">AVENOR BANK</span></a><span class=\"nav-divider\"></span><nav class=\"auth-nav-links\"><a href=\"/services\" class=\"nav-link\">Personal</a><a href=\"/services\" class=\"nav-link\">Business</a><a href=\"/services\" class=\"nav-link\">Wealth</a><a href=\"/services\" class=\"nav-link\">About Us</a></nav></div>");
-        body.append("<div class=\"auth-nav-right\"><a href=\"/services\" class=\"nav-pill-btn\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></svg><span>Locate Us</span></a><a href=\"/support\" class=\"nav-link nav-help\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"/><line x1=\"12\" y1=\"17\" x2=\"12.01\" y2=\"17\"/></svg><span>Help</span></a></div></div></header>");
+        StringBuilder body = new StringBuilder("<div class=\"auth-viewport\">")
+                .append(PublicPages.authTopbar(null, session.principal != null));
         body.append("<main class=\"auth-centered-stage\"><div class=\"auth-card-white form-card-wide\">");
         body.append("<div class=\"auth-card-inner\"><div class=\"auth-badge\"><span class=\"badge-dot\"></span><span class=\"badge-label\">ACCOUNT RECOVERY</span></div>");
         body.append("<h2>Reset Password</h2><p class=\"auth-subhead\">Enter your username and the unexpired, single-use reset code provided by an administrator.</p>");
@@ -1606,22 +1797,98 @@ public final class WebBankingApp implements AutoCloseable {
         return "<div class=detail-item><dt>" + esc(label) + "</dt><dd>" + esc(value) + "</dd></div>";
     }
 
+    private String holderDisplayName(UserPrincipal viewer, String ownerUsername) {
+        if (viewer != null && ownerUsername != null && ownerUsername.equals(viewer.username())) {
+            String dn = context.auth().displayName(viewer);
+            if (dn != null && !dn.isBlank()) return dn;
+        }
+        return ownerUsername == null ? "" : ownerUsername;
+    }
+
+    private String statusBadgeClass(AccountStatus status) {
+        return status == AccountStatus.ACTIVE ? "success"
+                : status == AccountStatus.FROZEN ? "amber" : "failed";
+    }
+
     private String accountDetailsPage(Session session, Map<String, String> query) {
         UserPrincipal user = principal(session);
         long number = parseLong(required(query, "number"));
         BankAccount account = context.banking().getAccount(number, user);
         TransactionPage activity = context.banking().statementPage(number, null, null, null, 0, 10, user);
-        StringBuilder body = header(user, "Account details", "/dashboard#accounts");
-        body.append("<section class=\"panel profile-summary\"><p class=eyebrow>ACCOUNT ").append(account.accountNumber())
-                .append("</p><h2>").append(account.type()).append(" account</h2><dl class=detail-grid>")
-                .append(detail("Owner", account.ownerUsername())).append(detail("Status", account.status().toString()))
-                .append(detail("Current balance", account.balance().toPlainString()))
-                .append(detail("Minimum balance", account.minimumBalance().toPlainString()))
-                .append(detail("Opened", account.createdAt().atZone(ZoneId.systemDefault()).toString()))
-                .append("</dl><div class=detail-actions><a class=button href=\"/statement?account=").append(account.accountNumber())
-                .append("\">View full statement</a><a class=\"button secondary\" href=\"/statement.pdf?account=")
-                .append(account.accountNumber()).append("\">Download PDF</a></div></section>")
-                .append("<section class=\"panel\"><div class=section-head><div><p class=eyebrow>RECENT ACTIVITY</p><h2>Latest transactions</h2></div><a class=text-link href=\"/statement?account=")
+        String holderDisplay = holderDisplayName(user, account.ownerUsername());
+        boolean sameOwner = account.ownerUsername().equals(user.username());
+        String holderWithHandle = !holderDisplay.equals(account.ownerUsername())
+                ? holderDisplay + " (" + account.ownerUsername() + ")"
+                : account.ownerUsername();
+        String customerId = (sameOwner && user.customerId() != null && !user.customerId().isBlank())
+                ? user.customerId() : null;
+        String statusBadge = statusBadgeClass(account.status());
+        String typeSubtitle = account.type() == AccountType.SAVINGS
+                ? "Interest-bearing · Min ₹500.00"
+                : "Operational · Zero minimum";
+
+        StringBuilder body = new StringBuilder();
+        body.append("<section class=\"panel account-detail-header-panel\">")
+                .append("<div class=\"account-detail-header-row\">")
+                .append("<div class=\"account-detail-header-main\">")
+                .append("<p class=\"eyebrow\">ACCOUNT OVERVIEW</p>")
+                .append("<div class=\"account-detail-title-row\">")
+                .append("<h2>").append(account.type()).append(" Account</h2>")
+                .append("<span class=\"acct-no-badge\">").append(account.accountNumber()).append("</span>")
+                .append("<span class=\"badge ").append(statusBadge).append(" account-status-pill\">").append(account.status()).append("</span>")
+                .append("</div>")
+                .append("<p class=\"account-detail-holder\">Account Holder: <strong>").append(esc(holderDisplay)).append("</strong>");
+        if (!holderDisplay.equals(account.ownerUsername())) {
+            body.append(" <span class=\"muted\">(@").append(esc(account.ownerUsername())).append(")</span>");
+        }
+        body.append("</p></div>")
+                .append("<div class=\"account-detail-header-actions\">")
+                .append("<a class=\"button secondary\" href=\"/accounts\">← Back to My Accounts</a>")
+                .append("</div></div></section>");
+
+        body.append("<section class=\"kpi-grid four-col account-summary-kpis\">")
+                .append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">AVAILABLE BALANCE</span></div>")
+                .append("<strong class=\"credit\">").append(WebUi.money(account.balance())).append("</strong>")
+                .append("<span class=\"kpi-sub\">Min. balance: ").append(WebUi.money(account.minimumBalance())).append("</span></div>")
+                .append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">ACCOUNT NUMBER</span></div>")
+                .append("<strong class=\"acct-no-badge acct-no-badge-card\">").append(account.accountNumber()).append("</strong>")
+                .append("<span class=\"kpi-sub\">12-digit AVENOR account</span></div>")
+                .append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">ACCOUNT TYPE</span></div>")
+                .append("<strong>").append(account.type()).append("</strong>")
+                .append("<span class=\"kpi-sub\">").append(typeSubtitle).append("</span></div>")
+                .append("<div class=\"stat\"><div class=\"stat-top\"><span class=\"muted\">ACCOUNT STATUS</span></div>")
+                .append("<div class=\"kpi-status-value\"><span class=\"badge ").append(statusBadge).append(" account-status-pill\">").append(account.status()).append("</span></div>")
+                .append("<span class=\"kpi-sub\">Opened ").append(esc(WebUi.fmtTime(account.createdAt()))).append("</span></div>")
+                .append("</section>");
+
+        body.append("<section class=\"panel\">")
+                .append("<div class=\"section-head\"><div><p class=\"eyebrow\">ACCOUNT SPECIFICATIONS</p><h2>Account Information</h2></div></div>")
+                .append("<dl class=\"detail-grid\">")
+                .append("<div class=\"detail-item\"><dt>Account Number</dt><dd><span class=\"acct-no-badge acct-no-badge-table\">").append(account.accountNumber()).append("</span></dd></div>")
+                .append(detail("Account Holder", holderWithHandle))
+                .append(detail("Username", account.ownerUsername()))
+                .append(detail("Account Type", account.type().toString()))
+                .append("<div class=\"detail-item\"><dt>Account Status</dt><dd><span class=\"badge ").append(statusBadge).append("\">").append(account.status()).append("</span></dd></div>")
+                .append("<div class=\"detail-item\"><dt>Current balance</dt><dd class=\"credit\">").append(WebUi.money(account.balance())).append("</dd></div>")
+                .append("<div class=\"detail-item\"><dt>Minimum balance</dt><dd>").append(WebUi.money(account.minimumBalance())).append("</dd></div>")
+                .append(detail("Account Opening Date", WebUi.fmtTime(account.createdAt())));
+        if (customerId != null) {
+            body.append("<div class=\"detail-item\"><dt>Customer ID</dt><dd class=\"mono\">").append(esc(customerId)).append("</dd></div>");
+        }
+        body.append("</dl></section>");
+
+        body.append("<section class=\"panel\">")
+                .append("<div class=\"section-head\"><div><p class=\"eyebrow\">ACCOUNT SERVICES</p><h2>Account Actions</h2></div></div>")
+                .append("<div class=\"detail-actions\">")
+                .append("<a class=\"button\" href=\"/statement?account=").append(account.accountNumber()).append("\">View Full Statement</a>")
+                .append("<a class=\"button secondary download-link\" href=\"/statement.pdf?account=").append(account.accountNumber()).append("\">Download PDF</a>");
+        if (account.status() == AccountStatus.ACTIVE) {
+            body.append("<a class=\"button secondary\" href=\"/deposit?account=").append(account.accountNumber()).append("\">Deposit</a>")
+                    .append("<a class=\"button secondary\" href=\"/withdraw?account=").append(account.accountNumber()).append("\">Withdraw</a>")
+                    .append("<a class=\"button secondary\" href=\"/send-money\">Send Money</a>");
+        }
+        body.append("</div></section>")
+                .append("<section class=\"panel\"><div class=\"section-head\"><div><p class=\"eyebrow\">RECENT ACTIVITY</p><h2>Latest transactions</h2></div><a class=\"text-link\" href=\"/statement?account=")
                 .append(account.accountNumber()).append("\">All account activity →</a></div>")
                 .append(transactionTable(activity.transactions())).append(paginationControls(activity,
                         page -> "/statement?account=" + account.accountNumber() + "&page=" + page)).append("</section>");
@@ -1632,13 +1899,17 @@ public final class WebBankingApp implements AutoCloseable {
         StringBuilder out = new StringBuilder("<div class=\"table-wrap\"><table><thead><tr><th>Transaction</th><th>Type</th><th>Status</th><th>From</th><th>To</th><th>Amount</th><th>When</th><th>Notes</th></tr></thead><tbody>");
         for (TransactionRecord tx : transactions) {
             String amountClass = switch (tx.type()) {
-                case DEPOSIT -> "money credit";
+                case DEPOSIT, OPEN_ACCOUNT -> "money credit";
                 case WITHDRAW -> "money debit";
                 default -> "money";
             };
-            out.append("<tr><td class=\"mono\"><a href=\"/receipt.pdf?id=").append(encode(tx.id())).append("\">").append(esc(tx.id())).append(" · PDF</a></td><td>").append(tx.type()).append("</td><td><span class=\"badge ").append(tx.status().name().toLowerCase()).append("\">").append(tx.status())
-                    .append("</span></td><td>").append(tx.sourceAccount() == null ? "—" : tx.sourceAccount()).append("</td><td>").append(tx.destinationAccount() == null ? "—" : tx.destinationAccount())
-                    .append("</td><td class=\"").append(amountClass).append("\">").append(tx.amount().toPlainString()).append("</td><td>").append(esc(tx.createdAt().atZone(ZoneId.systemDefault()).toString())).append("</td><td>")
+            out.append("<tr><td class=\"mono\"><a href=\"/receipt.pdf?id=").append(encode(tx.id())).append("\">")
+                    .append(esc(tx.id().substring(0, Math.min(8, tx.id().length())))).append("… · PDF</a></td><td>")
+                    .append(tx.type()).append("</td><td><span class=\"badge ").append(tx.status().name().toLowerCase()).append("\">")
+                    .append(tx.status()).append("</span></td><td>").append(tx.sourceAccount() == null ? "—" : tx.sourceAccount())
+                    .append("</td><td>").append(tx.destinationAccount() == null ? "—" : tx.destinationAccount())
+                    .append("</td><td class=\"").append(amountClass).append("\">").append(WebUi.money(tx.amount()))
+                    .append("</td><td>").append(esc(WebUi.fmtTime(tx.createdAt()))).append("</td><td>")
                     .append(esc(tx.failureReason() != null ? tx.failureReason() : tx.details() == null ? "" : tx.details())).append("</td></tr>");
         }
         if (transactions.isEmpty()) out.append("<tr><td colspan=\"8\" class=\"empty\">No transactions match those filters.</td></tr>");
